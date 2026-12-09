@@ -118,6 +118,31 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
   margin: 0;
   color: #c9d4e3;
 }
+.serial-note { font-size: 0.85rem; color: var(--muted); margin: 0 0 10px; }
+.serial-note code { color: var(--text); font-size: 0.82rem; }
+.serial-status { display: flex; align-items: center; gap: 8px; font-size: 0.9rem; margin: 0 0 12px; }
+.dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #64748b; }
+.dot.on { background: #22c55e; box-shadow: 0 0 6px #22c55e; }
+.dot.busy { background: #f59e0b; box-shadow: 0 0 6px #f59e0b; }
+#serial-progress-row { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; }
+#serial-progress { flex: 1; height: 10px; accent-color: var(--accent); }
+#serial-progress-label { font-size: 0.85rem; color: var(--muted); min-width: 36px; text-align: right; }
+#serial-log {
+  width: 100%;
+  min-height: 110px;
+  max-height: 220px;
+  overflow: auto;
+  background: #0b0d12;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 12px;
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 0.8rem;
+  white-space: pre-wrap;
+  word-break: break-word;
+  margin: 0;
+  color: #c9d4e3;
+}
 #status { color: var(--muted); font-size: 0.9rem; min-height: 1.2em; margin: 0 0 10px; }
 #status.error { color: #f87171; }
 footer { max-width: 1200px; margin: 0 auto; padding: 0 24px 28px; color: var(--muted); font-size: 0.85rem; }

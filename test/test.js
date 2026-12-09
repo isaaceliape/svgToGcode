@@ -4,12 +4,16 @@ const fs = require('fs');
 const path = require('path');
 const assert = require('assert');
 const S = require('../svg2gcode.js');
+const Serial = require('../serial.js');
 
 let passed = 0;
 function check(name, fn) {
   try { fn(); passed++; console.log('ok -', name); }
   catch (e) { console.error('FAIL -', name, '\n  ', e.message); process.exitCode = 1; }
 }
+// Async checks (for the serial streamer): collected, run at the end.
+const asyncChecks = [];
+function checkAsync(name, fn) { asyncChecks.push([name, fn]); }
 
 const starSvg = fs.readFileSync(path.join(__dirname, '..', 'examples', 'star.svg'), 'utf8');
 const spiralSvg = fs.readFileSync(path.join(__dirname, '..', 'examples', 'spiral.svg'), 'utf8');
@@ -223,4 +227,83 @@ check('servo pen mode: custom servo values in M3/M5', () => {
   assert.ok(res.gcode.includes('M5 ; pen up (servo 10)'), 'missing M5 servo 10');
 });
 
-console.log(passed + ' tests passed');
+check('serial: prepareLines strips comments, blanks and % markers', () => {
+  assert.deepStrictEqual(Serial.prepareLines(
+    'G21 ; mm\r\n\nG90 ; absolute\n; a comment\nG0 X0 Y0 (travel)\n%\nM2 ; end\n'),
+    ['G21', 'G90', 'G0 X0 Y0', 'M2']);
+  assert.deepStrictEqual(Serial.prepareLines(''), []);
+});
+
+check('serial: Web Serial is not available in Node', () => {
+  assert.strictEqual(Serial.isSerialSupported(), false);
+  assert.strictEqual(Serial.DEFAULT_BAUD, 115200);
+});
+
+// Fake GRBL transport: records lines, immediately feeds back "ok".
+function fakeTransport() {
+  const written = [];
+  let streamer = null;
+  return {
+    written,
+    attach(s) { streamer = s; },
+    async write(line) { written.push(line.trim()); streamer.feed('ok'); }
+  };
+}
+
+checkAsync('serial: streamer sends lines in order, one ok at a time', async () => {
+  const t = fakeTransport();
+  const progress = [];
+  const streamer = new Serial.GrblStreamer(t, { onProgress: (s, n) => progress.push([s, n]) });
+  t.attach(streamer);
+  const res = await streamer.stream('G21\nG90\nG0 X10 Y10\nM2\n');
+  assert.deepStrictEqual(t.written, ['G21', 'G90', 'G0 X10 Y10', 'M2']);
+  assert.deepStrictEqual(res, { sent: 4, total: 4, cancelled: false });
+  assert.deepStrictEqual(progress, [[1, 4], [2, 4], [3, 4], [4, 4]]);
+});
+
+checkAsync('serial: streamer stops on a GRBL error and reports it', async () => {
+  const written = [];
+  let streamer = null;
+  const t = {
+    async write(line) {
+      written.push(line.trim());
+      streamer.feed(written.length === 2 ? 'error:2' : 'ok');
+    }
+  };
+  streamer = new Serial.GrblStreamer(t, {});
+  await assert.rejects(streamer.stream('G21\nG0 X10\nG0 Y10\n'), /GRBL replied: error:2/);
+  assert.deepStrictEqual(written, ['G21', 'G0 X10'], 'should stop after the erroring line');
+});
+
+checkAsync('serial: streamer cancel stops after the current line', async () => {
+  const written = [];
+  let streamer = null;
+  const t = {
+    async write(line) {
+      written.push(line.trim());
+      if (written.length === 1) streamer.cancel();
+      streamer.feed('ok');
+    }
+  };
+  streamer = new Serial.GrblStreamer(t, {});
+  const res = await streamer.stream('G21\nG90\nG0 X10\nM2\n');
+  assert.strictEqual(res.cancelled, true);
+  assert.strictEqual(res.sent, 1);
+});
+
+checkAsync('serial: sendCommand waits for ok', async () => {
+  const t = fakeTransport();
+  const streamer = new Serial.GrblStreamer(t, {});
+  t.attach(streamer);
+  await streamer.sendCommand('$X');
+  assert.deepStrictEqual(t.written, ['$X']);
+});
+
+// Run async checks, then report the total.
+(async () => {
+  for (const [name, fn] of asyncChecks) {
+    try { await fn(); passed++; console.log('ok -', name); }
+    catch (e) { console.error('FAIL -', name, '\n  ', e.message); process.exitCode = 1; }
+  }
+  console.log(passed + ' tests passed');
+})();

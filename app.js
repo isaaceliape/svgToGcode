@@ -264,6 +264,159 @@
     renderPreview();
   });
 
+  // ------------------------------------------------------------ USB serial (GRBL)
+  var Serial = window.PlotterSerial;
+  var serialConn = null;
+  var serialStreaming = false;
+  var serialPaused = false;
+
+  function logSerial(text) {
+    var el = $('serial-log');
+    if (el.textContent.indexOf('Serial log — connect') === 0) el.textContent = '';
+    el.textContent += text + '\n';
+    // Keep the log bounded so a long plot does not grow the page forever.
+    var lines = el.textContent.split('\n');
+    if (lines.length > 300) el.textContent = lines.slice(-300).join('\n');
+    el.scrollTop = el.scrollHeight;
+  }
+
+  function setSerialStatus(text, state) {
+    $('serial-status').textContent = text;
+    var dot = $('serial-dot');
+    dot.className = 'dot' + (state === 'on' ? ' on' : state === 'busy' ? ' busy' : '');
+  }
+
+  function updateSerialButtons() {
+    var connected = !!(serialConn && serialConn.connected);
+    $('serial-connect').disabled = connected || serialStreaming;
+    $('serial-disconnect').disabled = !connected;
+    $('serial-send').disabled = !connected || !state.gcode || serialStreaming;
+    $('serial-pause').disabled = !serialStreaming;
+    $('serial-cancel').disabled = !serialStreaming;
+    $('serial-home').disabled = !connected || serialStreaming;
+    $('serial-unlock').disabled = !connected || serialStreaming;
+    $('serial-pause').textContent = serialPaused ? '▶ Resume' : '⏸ Pause';
+  }
+
+  function serialProgress(sent, total) {
+    var pct = total ? Math.round(sent / total * 100) : 0;
+    $('serial-progress').value = pct;
+    $('serial-progress-label').textContent = pct + '%';
+    if (total) setSerialStatus('Plotting… ' + sent + ' / ' + total + ' lines', 'busy');
+  }
+
+  $('serial-connect').addEventListener('click', async function () {
+    if (!Serial || !Serial.isSerialSupported()) {
+      setSerialStatus('Web Serial is not supported in this browser — use Chrome or Edge.', '');
+      logSerial('Web Serial is not supported here. Use Chrome or Edge, served over https:// or http://localhost (not file://).');
+      return;
+    }
+    setSerialStatus('Choose the plotter port…', 'busy');
+    logSerial('Opening the port picker — pick the USB serial port for your plotter.');
+    try {
+      var conn = new Serial.SerialPortConnection({
+        onLog: function (text) { logSerial('← ' + text); },
+        onStatus: function () { /* status is driven below */ },
+        onProgress: serialProgress
+      });
+      await conn.connect(parseInt($('baud').value, 10) || Serial.DEFAULT_BAUD);
+      serialConn = conn;
+      setSerialStatus('Connected — ' + ($('baud').value || Serial.DEFAULT_BAUD) + ' baud', 'on');
+      logSerial('Connected. Waiting for the GRBL greeting… (GRBL resets when the port opens.)');
+      updateSerialButtons();
+    } catch (err) {
+      if (err && (err.name === 'NotFoundError' || err.name === 'AbortError')) {
+        setSerialStatus('Not connected — no port selected.', '');
+        logSerial('No port selected.');
+      } else {
+        setSerialStatus('Could not connect: ' + err.message, '');
+        logSerial('Connect failed: ' + err.message);
+      }
+      updateSerialButtons();
+    }
+  });
+
+  $('serial-disconnect').addEventListener('click', async function () {
+    if (!serialConn) return;
+    try { await serialConn.disconnect(); } catch (err) { logSerial('Disconnect: ' + err.message); }
+    serialConn = null;
+    serialStreaming = false;
+    serialPaused = false;
+    setSerialStatus('Not connected', '');
+    logSerial('Disconnected.');
+    $('serial-progress').value = 0;
+    $('serial-progress-label').textContent = '0%';
+    updateSerialButtons();
+  });
+
+  $('serial-send').addEventListener('click', async function () {
+    if (!serialConn || !state.gcode || serialStreaming) return;
+    var lines = Serial.prepareLines(state.gcode);
+    if (!window.confirm('Send ' + lines.length + ' lines of G-code to the plotter?\n\n'
+      + 'Check first: paper is in place, the pen is fitted, and the plot stays inside the work area.')) return;
+    serialStreaming = true;
+    serialPaused = false;
+    $('serial-progress').value = 0;
+    $('serial-progress-label').textContent = '0%';
+    setSerialStatus('Plotting… 0 / ' + lines.length + ' lines', 'busy');
+    logSerial('Sending ' + lines.length + ' lines…');
+    updateSerialButtons();
+    try {
+      var result = await serialConn.stream(state.gcode);
+      if (result.cancelled) {
+        setSerialStatus('Cancelled after ' + result.sent + ' / ' + result.total + ' lines.', '');
+        logSerial('Cancelled after ' + result.sent + ' lines. Pen is up at the end of the file — check the plotter before restarting.');
+      } else {
+        setSerialStatus('Done — ' + result.sent + ' lines sent.', 'on');
+        logSerial('Done — plot finished, ' + result.sent + ' lines acknowledged by GRBL.');
+      }
+    } catch (err) {
+      setSerialStatus('Plot stopped: ' + err.message, '');
+      logSerial('Plot stopped: ' + err.message + ' — check the plotter (alarm / error) before sending again.');
+    }
+    serialStreaming = false;
+    serialPaused = false;
+    updateSerialButtons();
+  });
+
+  $('serial-pause').addEventListener('click', function () {
+    if (!serialConn || !serialStreaming) return;
+    if (serialPaused) { serialConn.resume(); serialPaused = false; logSerial('Resumed.'); }
+    else { serialConn.pause(); serialPaused = true; logSerial('Paused — the plotter finishes the current line, then waits.'); }
+    updateSerialButtons();
+  });
+
+  $('serial-cancel').addEventListener('click', function () {
+    if (!serialConn || !serialStreaming) return;
+    serialConn.cancel();
+    logSerial('Cancelling — stopping after the current line…');
+  });
+
+  $('serial-home').addEventListener('click', async function () {
+    if (!serialConn) return;
+    setSerialStatus('Homing…', 'busy');
+    logSerial('→ $H (home)');
+    try { await serialConn.sendCommand('$H'); setSerialStatus('Connected — homed.', 'on'); logSerial('Homing finished.'); }
+    catch (err) { setSerialStatus('Home failed: ' + err.message, ''); logSerial('Home failed: ' + err.message); }
+    updateSerialButtons();
+  });
+
+  $('serial-unlock').addEventListener('click', async function () {
+    if (!serialConn) return;
+    logSerial('→ $X (unlock)');
+    try { await serialConn.sendCommand('$X'); logSerial('Unlocked.'); }
+    catch (err) { logSerial('Unlock failed: ' + err.message); }
+    updateSerialButtons();
+  });
+
+  // Serial buttons also depend on whether G-code exists yet.
+  var _renderOutput = renderOutput;
+  renderOutput = function () {
+    _renderOutput();
+    updateSerialButtons();
+  };
+  updateSerialButtons();
+
   // Resize canvas to its displayed size (keeps preview crisp).
   function fitCanvas() {
     var rect = canvas.getBoundingClientRect();

@@ -98,6 +98,45 @@
       </div>
       <pre id="gcode">; Load an SVG to generate G-code.</pre>
     </div>
+
+    <div class="panel" id="serial-panel" style="margin-top:16px;">
+      <h2>4 · Connect to plotter (USB)</h2>
+      <p class="serial-note">Send the G-code above straight to your GRBL pen plotter over USB — no
+        separate sender app. Works in Chrome / Edge, served over
+        <code>https://</code> or <code>http://localhost</code> (not from
+        <code>file://</code>, and not in Firefox / Safari). Plug the plotter
+        in, click Connect, and pick the USB serial port in the browser picker.</p>
+      <p class="serial-status"><span id="serial-dot" class="dot"></span><span id="serial-status">Not connected</span></p>
+      <div class="field-row">
+        <div class="field">
+          <label for="baud">Baud rate</label>
+          <select id="baud">
+            <option value="9600">9600</option>
+            <option value="115200" selected>115200 (GRBL default)</option>
+            <option value="250000">250000</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Connection</label>
+          <div class="btn-row" style="margin:0;">
+            <button id="serial-connect" class="primary">🔌 Connect</button>
+            <button id="serial-disconnect" disabled>Disconnect</button>
+          </div>
+        </div>
+      </div>
+      <div class="btn-row">
+        <button id="serial-send" class="primary" disabled>▶ Send to plotter</button>
+        <button id="serial-pause" disabled>⏸ Pause</button>
+        <button id="serial-cancel" disabled>✕ Cancel</button>
+        <button id="serial-home" disabled>⌂ Home ($H)</button>
+        <button id="serial-unlock" disabled>Unlock ($X)</button>
+      </div>
+      <div id="serial-progress-row">
+        <progress id="serial-progress" max="100" value="0"></progress>
+        <span id="serial-progress-label">0%</span>
+      </div>
+      <pre id="serial-log">Serial log — connect to see your plotter's replies here.</pre>
+    </div>
   </section>
 </main>
 
@@ -106,6 +145,7 @@
 </footer>
 
 <script src="svg2gcode.js"></script>
+<script src="serial.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

@@ -29,7 +29,39 @@ python3 -m http.server 8000
    lines are pen-up travel moves, pink dots mark path starts. Use
    **Play through** to watch the drawing order.
 4. **Download the `.gcode`** (or copy it) and send it to your plotter with
-   your usual GRBL sender (e.g. UGS, Candle, LaserGRBL in pen mode).
+   your usual GRBL sender (e.g. UGS, Candle, LaserGRBL in pen mode) — or
+   use section 4 on the page to send it straight over USB (see below).
+
+## Connect to the plotter over USB
+
+The page can talk to a GRBL pen plotter directly, using the Web Serial
+API — no separate sender app needed.
+
+**Requirements:** Chrome or Edge, served over `https://` or
+`http://localhost` (so GitHub Pages works, and so does
+`python3 -m http.server` locally). It does **not** work from `file://`,
+and Firefox / Safari do not support Web Serial.
+
+**How to use it:**
+
+1. Plug the plotter in by USB and open the page.
+2. In section 4, "Connect to plotter (USB)", check the baud rate —
+   115200 is the GRBL default, change it only if your board uses another.
+3. Click **Connect** and pick the plotter's USB serial port in the
+   browser picker. GRBL resets when the port opens; its greeting shows
+   in the serial log.
+4. **Home ($H)** first, then **Send to plotter**. The page streams the
+   G-code one line at a time, waiting for GRBL's `ok` after each line,
+   with a progress bar and a live log of the plotter's replies.
+5. **Pause** / **Resume** and **Cancel** are available while plotting.
+   **Unlock ($X)** clears an alarm lock if GRBL reports one.
+6. If a line is rejected, streaming stops and the error is shown in the
+   log — check the plotter before sending again. Comments and blank
+   lines are stripped before sending, so only real commands go over USB.
+
+**Safety:** sending starts only after a confirmation, and the page
+asks you to check paper, pen and work area first. Do a dry run (pen
+lifted) for a new drawing, and stay nearby while it plots.
 
 ## What it supports
 
@@ -91,8 +123,9 @@ SVG coordinates.
 | `styles.css` | App styling |
 | `app.js` | UI: file loading, settings, canvas preview, playback |
 | `svg2gcode.js` | The core: SVG parsing, curve flattening, G-code generation (also loadable in Node for tests) |
+| `serial.js` | USB / Web Serial: GRBL line-by-line streaming with ok/error handling (also loadable in Node for tests) |
 | `examples/` | Star, Spiral and House sample SVGs |
-| `test/test.js` | Node tests for the parser and generator |
+| `test/test.js` | Node tests for the parser, generator and serial streamer |
 
 ## Tests
 
@@ -100,7 +133,8 @@ SVG coordinates.
 node test/test.js
 ```
 
-Runs 21 checks against the parser and G-code generator (paths, curves,
-arcs, shapes, transforms, scaling, Z and servo pen modes, empty input,
-plus number formatting, viewBox offsets, flip-Y/manual scaling, custom
-feeds and home position, and pen-lift counting).
+Runs 27 checks against the parser, G-code generator and serial streamer
+(paths, curves, arcs, shapes, transforms, scaling, Z and servo pen
+modes, empty input, plus number formatting, viewBox offsets,
+flip-Y/manual scaling, custom feeds and home position, pen-lift
+counting, and G-code line preparation, ok/error handling and cancel).
