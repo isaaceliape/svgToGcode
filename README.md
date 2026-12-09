@@ -100,5 +100,7 @@ SVG coordinates.
 node test/test.js
 ```
 
-Runs 10 checks against the parser and G-code generator (paths, curves,
-arcs, shapes, transforms, scaling, Z and servo pen modes, empty input).
+Runs 21 checks against the parser and G-code generator (paths, curves,
+arcs, shapes, transforms, scaling, Z and servo pen modes, empty input,
+plus number formatting, viewBox offsets, flip-Y/manual scaling, custom
+feeds and home position, and pen-lift counting).

@@ -110,4 +110,117 @@ check('empty SVG produces header + M2 only, no crash', () => {
   assert.ok(res.gcode.includes('M2'));
 });
 
+check('fmt: trims trailing zeros, keeps negatives', () => {
+  assert.strictEqual(S.fmt(12.5), '12.5');
+  assert.strictEqual(S.fmt(5), '5');
+  assert.strictEqual(S.fmt(0), '0');
+  assert.strictEqual(S.fmt(-2.5), '-2.5');
+  assert.strictEqual(S.fmt(1.23456), '1.235');
+});
+
+check('parseTransform: rotate, matrix, skewX', () => {
+  const rot = S.parseTransform('rotate(90)');
+  assert.ok(Math.abs(rot[0]) < 1e-9 && Math.abs(rot[1] - 1) < 1e-9);
+  assert.ok(Math.abs(rot[2] + 1) < 1e-9 && Math.abs(rot[3]) < 1e-9);
+  assert.deepStrictEqual(S.parseTransform('matrix(1,0,0,1,10,20)'), [1, 0, 0, 1, 10, 20]);
+  const skew = S.parseTransform('skewX(45)');
+  assert.ok(Math.abs(skew[2] - 1) < 1e-9, 'skewX(45) should have tan(45)=1, got ' + skew[2]);
+  assert.deepStrictEqual(S.parseTransform(''), [1, 0, 0, 1, 0, 0]);
+});
+
+check('path: multiple subpaths, implicit L after M, empty d', () => {
+  const subs = S.parsePathData('M0 0 L10 0 M20 20 L30 20', 0.5);
+  assert.strictEqual(subs.length, 2);
+  assert.strictEqual(subs[1].points[0].x, 20);
+  const implicit = S.parsePathData('M0 0 10 0 10 10', 0.5);
+  assert.strictEqual(implicit.length, 1);
+  assert.strictEqual(implicit[0].points.length, 3);
+  assert.deepStrictEqual(S.parsePathData('', 0.5), []);
+  assert.deepStrictEqual(S.parsePathData('M0 0', 0.5), [], 'single point is dropped');
+});
+
+check('path: duplicate points are deduped, zero-radius arc is a line', () => {
+  const subs = S.parsePathData('M0 0 L0 0 L10 0', 0.5);
+  assert.strictEqual(subs[0].points.length, 2);
+  const arc = S.parsePathData('M0 0 A0 0 0 0 1 10 0', 0.5);
+  assert.strictEqual(arc[0].points.length, 2);
+  assert.deepStrictEqual(arc[0].points[1], { x: 10, y: 0 });
+});
+
+check('path: tighter tolerance flattens curves to more points', () => {
+  const fine = S.parsePathData('M0 0 C10 0 20 10 30 10', 0.1);
+  const coarse = S.parsePathData('M0 0 C10 0 20 10 30 10', 5);
+  assert.ok(fine[0].points.length > coarse[0].points.length,
+    'fine=' + fine[0].points.length + ' coarse=' + coarse[0].points.length);
+});
+
+check('shapes: rect corners + closed, polygon closed, polyline open', () => {
+  const rect = S.shapeToSubpaths('rect', { x: '10', y: '20', width: '30', height: '40' }, 0.5);
+  assert.strictEqual(rect.length, 1);
+  assert.ok(rect[0].closed);
+  assert.deepStrictEqual(rect[0].points, [
+    { x: 10, y: 20 }, { x: 40, y: 20 }, { x: 40, y: 60 }, { x: 10, y: 60 }, { x: 10, y: 20 }]);
+  assert.strictEqual(S.shapeToSubpaths('rect', { x: '0', y: '0', width: '0', height: '10' }, 0.5).length, 0,
+    'zero-width rect should be dropped');
+  assert.ok(S.shapeToSubpaths('polygon', { points: '0,0 10,0 10,10' }, 0.5)[0].closed);
+  assert.ok(!S.shapeToSubpaths('polyline', { points: '0,0 10,0 10,10' }, 0.5)[0].closed);
+});
+
+check('parseSvg: viewBox offset is honoured, <text> is ignored', () => {
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="10 20 100 100">'
+    + '<text x="50" y="50">Hello</text>'
+    + '<rect x="10" y="20" width="10" height="10"/></svg>';
+  const parsed = S.parseSvg(svg, 0.5);
+  assert.strictEqual(parsed.polylines.length, 1, 'text should not become a polyline');
+  assert.deepStrictEqual(parsed.viewBox, { x: 10, y: 20, width: 100, height: 100 });
+  const m = S.toMachineCoords(parsed, { workWidth: 200, workHeight: 200, scaleToFit: true, flipY: true });
+  assert.ok(Math.abs(m.scale - 2) < 0.01);
+  assert.deepStrictEqual(m.polylines[0].points[0], { x: 0, y: 200 });
+});
+
+check('toMachineCoords: flipY off, manual scale + offset, empty input', () => {
+  const parsed = S.parseSvg('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">'
+    + '<line x1="0" y1="0" x2="10" y2="10"/></svg>', 0.5);
+  const flipped = S.toMachineCoords(parsed, { workWidth: 100, workHeight: 100, flipY: true });
+  assert.deepStrictEqual(flipped.polylines[0].points[0], { x: 0, y: 100 });
+  assert.deepStrictEqual(flipped.polylines[0].points[1], { x: 100, y: 0 });
+  const raw = S.toMachineCoords(parsed, { workWidth: 100, workHeight: 100, flipY: false });
+  assert.deepStrictEqual(raw.polylines[0].points[1], { x: 100, y: 100 });
+  const manual = S.toMachineCoords(parsed, { scaleToFit: false, scale: 2, offsetX: 5, offsetY: 7, flipY: true });
+  assert.deepStrictEqual(manual.polylines[0].points[1], { x: 25, y: 7 });
+  assert.deepStrictEqual(S.toMachineCoords({ polylines: [] }, {}),
+    { polylines: [], bounds: null, scale: 1 });
+});
+
+check('generateGcode: custom feeds, Z heights and home position', () => {
+  const res = S.generateGcode([{ points: [{ x: 0, y: 0 }, { x: 10, y: 0 }], closed: false }],
+    { travelFeed: 2000, drawFeed: 500, penUpZ: 3, penDownZ: -1, startX: 5, startY: 6 });
+  assert.ok(res.gcode.includes('G0 Z3'), 'missing G0 Z3');
+  assert.ok(res.gcode.includes('G1 Z-1 F500'), 'missing G1 Z-1 F500');
+  assert.ok(res.gcode.includes('G0 X5 Y6 F2000 ; return home'), 'missing return home');
+  assert.strictEqual(res.stats.penLifts, 1);
+  assert.ok(Math.abs(res.stats.drawLength - 10) < 0.01, 'drawLength should be 10');
+});
+
+check('generateGcode: two paths = two lifts, single-point path skipped', () => {
+  const two = S.generateGcode([
+    { points: [{ x: 0, y: 0 }, { x: 10, y: 0 }], closed: false },
+    { points: [{ x: 20, y: 20 }, { x: 30, y: 20 }], closed: false }
+  ], {});
+  assert.strictEqual(two.stats.penLifts, 2);
+  assert.strictEqual(two.stats.paths, 2);
+  assert.ok(two.stats.travelLength > 0 && two.stats.estSeconds > 0);
+  const one = S.generateGcode([{ points: [{ x: 0, y: 0 }], closed: false }], {});
+  assert.strictEqual(one.stats.penLifts, 0);
+  assert.strictEqual(one.stats.drawLength, 0);
+  assert.ok(one.gcode.includes('M2'));
+});
+
+check('servo pen mode: custom servo values in M3/M5', () => {
+  const res = S.generateGcode([{ points: [{ x: 0, y: 0 }, { x: 10, y: 10 }], closed: false }],
+    { penMode: 'servo', servoUp: 10, servoDown: 45 });
+  assert.ok(res.gcode.includes('M3 S45'), 'missing M3 S45');
+  assert.ok(res.gcode.includes('M5 ; pen up (servo 10)'), 'missing M5 servo 10');
+});
+
 console.log(passed + ' tests passed');
