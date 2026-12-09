@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SVG to G-code Plotter — GRBL Pen Plotter</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header>
+  <h1>SVG to G-code <span>Plotter</span></h1>
+  <p>Turn SVG artwork into GRBL G-code for your pen plotter. No build step, no upload — everything runs in your browser.</p>
+</header>
+
+<main>
+  <section class="panel" aria-label="Settings">
+    <h2>1 · Load an SVG</h2>
+    <div class="dropzone" id="dropzone">
+      <strong>Drag &amp; drop an SVG here</strong><br>
+      or <label for="file-input" style="color:#22d3ee; cursor:pointer; text-decoration:underline;">choose a file</label>
+      <input type="file" id="file-input" accept=".svg,image/svg+xml" hidden>
+    </div>
+    <div class="examples">
+      <span style="color:#9aa3b2; font-size:0.85rem; align-self:center;">Try:</span>
+      <button data-example="star">★ Star</button>
+      <button data-example="spiral">Spiral</button>
+      <button data-example="house">House</button>
+    </div>
+
+    <h2 style="margin-top:20px;">2 · Work area &amp; scaling</h2>
+    <div class="field-row">
+      <div class="field"><label for="work-w">Work width (mm)</label><input id="work-w" type="number" value="200" min="10"></div>
+      <div class="field"><label for="work-h">Work height (mm)</label><input id="work-h" type="number" value="200" min="10"></div>
+    </div>
+    <label class="check"><input type="checkbox" id="scale-fit" checked> Scale to fit work area (keeps aspect ratio)</label>
+    <div class="field-row">
+      <div class="field"><label for="scale">Manual scale (if fit off)</label><input id="scale" type="number" value="1" step="0.1" min="0.01"></div>
+      <div class="field"><label for="tolerance">Curve tolerance (SVG units)</label><input id="tolerance" type="number" value="0.5" step="0.1" min="0.05"></div>
+    </div>
+    <div class="field-row">
+      <div class="field"><label for="offset-x">Offset X (mm)</label><input id="offset-x" type="number" value="0" step="1"></div>
+      <div class="field"><label for="offset-y">Offset Y (mm)</label><input id="offset-y" type="number" value="0" step="1"></div>
+    </div>
+    <label class="check"><input type="checkbox" id="flip-y" checked> Flip Y (SVG y-down → plotter y-up, so art isn't mirrored)</label>
+
+    <h2 style="margin-top:20px;">3 · Pen &amp; feeds</h2>
+    <div class="field">
+      <label for="pen-mode">Pen control</label>
+      <select id="pen-mode">
+        <option value="z" selected>Z axis up/down (most GRBL plotters)</option>
+        <option value="servo">Servo via M3/M5 (e.g. pen lifts on a servo)</option>
+      </select>
+    </div>
+    <div id="z-fields">
+      <div class="field-row">
+        <div class="field"><label for="pen-up-z">Pen-up Z (mm)</label><input id="pen-up-z" type="number" value="5" step="0.5"></div>
+        <div class="field"><label for="pen-down-z">Pen-down Z (mm)</label><input id="pen-down-z" type="number" value="0" step="0.5"></div>
+      </div>
+    </div>
+    <div id="servo-fields" style="display:none;">
+      <div class="field-row">
+        <div class="field"><label for="servo-up">Servo up (S value)</label><input id="servo-up" type="number" value="0" step="1"></div>
+        <div class="field"><label for="servo-down">Servo down (S value)</label><input id="servo-down" type="number" value="90" step="1"></div>
+      </div>
+      <p style="font-size:0.82rem; color:#9aa3b2; margin-top:0;">Check your plotter's servo range first — wrong values can push the pen into the bed.</p>
+    </div>
+    <div class="field-row">
+      <div class="field"><label for="travel-feed">Travel feed (mm/min)</label><input id="travel-feed" type="number" value="3000" step="100"></div>
+      <div class="field"><label for="draw-feed">Drawing feed (mm/min)</label><input id="draw-feed" type="number" value="1000" step="100"></div>
+    </div>
+  </section>
+
+  <section>
+    <div class="panel">
+      <h2>Preview</h2>
+      <div id="preview-wrap"><canvas id="preview"></canvas></div>
+      <div class="legend">
+        <span><span class="swatch"></span>Pen down (drawing)</span>
+        <span><span class="swatch travel"></span>Pen up (travel)</span>
+        <span><span class="swatch area"></span>Work area</span>
+        <span><span style="color:#f472b6;">●</span> Path start</span>
+      </div>
+      <div id="progress-row">
+        <button id="play" disabled>▶ Play through</button>
+        <input type="range" id="progress" min="0" max="100" value="100">
+      </div>
+      <div class="stats">
+        <div class="stat"><b id="stat-paths">–</b><span>Paths</span></div>
+        <div class="stat"><b id="stat-lines">–</b><span>G-code lines</span></div>
+        <div class="stat"><b id="stat-draw">–</b><span>Drawing length</span></div>
+        <div class="stat"><b id="stat-travel">–</b><span>Travel length</span></div>
+        <div class="stat"><b id="stat-time">–</b><span>Est. time</span></div>
+      </div>
+      <p id="status"></p>
+      <div class="btn-row">
+        <button id="download" class="primary" disabled>⬇ Download .gcode</button>
+        <button id="copy" disabled>⧉ Copy G-code</button>
+      </div>
+      <pre id="gcode">; Load an SVG to generate G-code.</pre>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <p><strong>Before running G-code on your plotter:</strong> check the work area matches your machine, the pen-up/pen-down Z heights clear the paper, and home your machine first. Start with a slow drawing feed and a pen test on scrap paper. See <a href="README.md">README.md</a> for details and current limits.</p>
+</footer>
+
+<script src="svg2gcode.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

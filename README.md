@@ -1,0 +1,104 @@
+# SVG to G-code Plotter
+
+A small, dependency-free web app that turns SVG artwork into GRBL G-code
+for a pen plotter. Open it in a browser, drop in an SVG, preview the
+toolpaths, and download a `.gcode` file ready to send to your plotter.
+
+Everything runs locally in your browser — your SVG never leaves your machine.
+
+## Run it
+
+No build step, no install:
+
+```sh
+# Option 1 — just open it
+open index.html        # or double-click it in your file manager
+
+# Option 2 — serve it locally (avoids any file:// quirks)
+python3 -m http.server 8000
+# then open http://localhost:8000
+```
+
+## How to use
+
+1. **Load an SVG** — drag & drop a file, choose one, or try the built-in
+   Star / Spiral / House examples.
+2. **Set the work area** — width/height in mm for your plotter bed. "Scale to
+   fit" scales the drawing to fill the area while keeping its aspect ratio.
+3. **Check the preview** — cyan lines are pen-down drawing, dashed grey
+   lines are pen-up travel moves, pink dots mark path starts. Use
+   **Play through** to watch the drawing order.
+4. **Download the `.gcode`** (or copy it) and send it to your plotter with
+   your usual GRBL sender (e.g. UGS, Candle, LaserGRBL in pen mode).
+
+## What it supports
+
+- SVG elements: `<path>`, `<line>`, `<polyline>`, `<polygon>`, `<rect>`,
+  `<circle>`, `<ellipse>`.
+- Path commands: `M L H V C S Q T A Z`, absolute and relative.
+- Curves (cubic, quadratic, arcs) are flattened to line segments with an
+  adjustable tolerance.
+- Basic transforms (`translate`, `scale`, `rotate`, `matrix`, `skewX/Y`)
+  on elements and groups.
+- Fills are ignored — only outlines are plotted (that's what a pen does).
+
+## GRBL output
+
+The generated G-code uses:
+
+| Setting | Default | Notes |
+| --- | --- | --- |
+| Units / mode | `G21`, `G90` | Millimetres, absolute positioning |
+| Travel | `G0 … F3000` | Pen up, configurable feed |
+| Drawing | `G1 … F1000` | Pen down, configurable feed |
+| Pen up/down (Z mode) | `G0 Z5` / `G1 Z0` | Z heights configurable |
+| Pen up/down (servo mode) | `M5` / `M3 S90` | For servo pen lifts; S values configurable |
+| End | `G0 X0 Y0`, `M2` | Pen up, return home, end of program |
+
+Y is flipped by default (SVG y grows downwards, machine y grows upwards)
+so your art isn't mirrored. Turn "Flip Y" off if your machine wants raw
+SVG coordinates.
+
+## Before you run G-code on your plotter — check these
+
+- **Work area**: set the width/height to your actual bed size. The default
+  is 200 × 200 mm — measure yours.
+- **Pen-up / pen-down Z**: the defaults (up 5 mm, down 0 mm) assume Z0 is
+  the pen touching the paper. Home/zero your machine accordingly, and test
+  on scrap paper first. If your pen lift is a servo, switch "Pen control"
+  to servo mode and check the S values against your plotter's range.
+- **Homing**: home the machine before starting, and make sure the origin
+  (0,0) is where you expect it.
+- **Feed rates**: start slow (drawing feed ~500–1000 mm/min) and raise it
+  once you're happy with the result.
+- **Dry run first**: run the file with the pen lifted (or no pen) to check
+  the motion stays inside the bed.
+
+## Not yet supported
+
+- `<text>` elements — convert text to paths in Inkscape/Illustrator first.
+- Fills, stroke widths, colours, gradients — a pen plotter draws outlines.
+- Clipping paths, masks, and very complex nested transforms.
+- Multi-colour / pen-change jobs (one continuous single-pen plot per file).
+- SVG files that rely on CSS classes for geometry (inline `d`/`points`/
+  `x`/`y` attributes are what get read).
+
+## Files
+
+| File | What it is |
+| --- | --- |
+| `index.html` | The app page |
+| `styles.css` | App styling |
+| `app.js` | UI: file loading, settings, canvas preview, playback |
+| `svg2gcode.js` | The core: SVG parsing, curve flattening, G-code generation (also loadable in Node for tests) |
+| `examples/` | Star, Spiral and House sample SVGs |
+| `test/test.js` | Node tests for the parser and generator |
+
+## Tests
+
+```sh
+node test/test.js
+```
+
+Runs 10 checks against the parser and G-code generator (paths, curves,
+arcs, shapes, transforms, scaling, Z and servo pen modes, empty input).
