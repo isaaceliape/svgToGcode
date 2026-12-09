@@ -30,7 +30,31 @@ python3 -m http.server 8000
    **Play through** to watch the drawing order.
 4. **Download the `.gcode`** (or copy it) and send it to your plotter with
    your usual GRBL sender (e.g. UGS, Candle, LaserGRBL in pen mode) — or
-   use section 4 on the page to send it straight over USB (see below).
+   use section 5 on the page to send it straight over USB (see below).
+
+## Fabric / T-shirt mode
+
+Tick **Fabric / T-shirt mode** (section 4) to plot on a shirt with a
+fabric marker instead of paper:
+
+- **Shirt preview** — the canvas shows a T-shirt outline (light or dark,
+  your choice) with the design placed on the chest and the print area
+  dashed in. The design is scaled down to fit the print area (never
+  scaled up) and centred on the chest, with its top edge the set distance
+  below the collar.
+- **Marker** — pick Tulip fine-tip, Tulip dual-tip, ARTISTRO or Edding;
+  the page shows a short note for the one you pick.
+- **Fabric feed** — drawing feed defaults to 600 mm/min (slower than
+  paper, so markers don't drag or bleed) and is adjustable. Travel feed
+  is unchanged.
+- **G-code** — the same GRBL output, but with a `; Fabric mode` header
+  comment naming the marker, and the Download button reads
+  "Download fabric .gcode" (the file gets a `-fabric` suffix).
+- **Before plotting** — prewash the shirt (no fabric softener) and let it
+  dry flat; press the marker just enough to touch the fabric; test on a
+  scrap first. The G-code origin is the shirt's bottom-left corner, so
+  home the plotter there. Marker care notes in the page are general
+  guidance — always check your marker's own instructions.
 
 ## Connect to the plotter over USB
 
@@ -45,7 +69,7 @@ and Firefox / Safari do not support Web Serial.
 **How to use it:**
 
 1. Plug the plotter in by USB and open the page.
-2. In section 4, "Connect to plotter (USB)", check the baud rate —
+2. In section 5, "Connect to plotter (USB)", check the baud rate —
    115200 is the GRBL default, change it only if your board uses another.
 3. Click **Connect** and pick the plotter's USB serial port in the
    browser picker. GRBL resets when the port opens; its greeting shows
@@ -133,8 +157,10 @@ SVG coordinates.
 node test/test.js
 ```
 
-Runs 27 checks against the parser, G-code generator and serial streamer
+Runs 32 checks against the parser, G-code generator and serial streamer
 (paths, curves, arcs, shapes, transforms, scaling, Z and servo pen
 modes, empty input, plus number formatting, viewBox offsets,
 flip-Y/manual scaling, custom feeds and home position, pen-lift
-counting, and G-code line preparation, ok/error handling and cancel).
+counting, and G-code line preparation, ok/error handling and cancel),
+plus the fabric mode checks (fabric feed override and header comment,
+and shirt-placement scaling/centring).

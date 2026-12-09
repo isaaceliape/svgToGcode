@@ -143,6 +143,7 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
   margin: 0;
   color: #c9d4e3;
 }
+.fabric-note { font-size: 0.85rem; color: var(--muted); margin: 0 0 8px; }
 #status { color: var(--muted); font-size: 0.9rem; min-height: 1.2em; margin: 0 0 10px; }
 #status.error { color: #f87171; }
 footer { max-width: 1200px; margin: 0 auto; padding: 0 24px 28px; color: var(--muted); font-size: 0.85rem; }

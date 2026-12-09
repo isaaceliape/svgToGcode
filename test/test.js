@@ -227,6 +227,66 @@ check('servo pen mode: custom servo values in M3/M5', () => {
   assert.ok(res.gcode.includes('M5 ; pen up (servo 10)'), 'missing M5 servo 10');
 });
 
+check('fabric: default draw feed 600 overrides the paper feed, header marks fabric mode', () => {
+  const res = S.generateGcode([{ points: [{ x: 0, y: 0 }, { x: 10, y: 0 }], closed: false }],
+    { travelFeed: 3000, drawFeed: 1000, fabric: { enabled: true, marker: 'Tulip fine-tip' } });
+  assert.ok(res.gcode.includes('; Fabric mode: T-shirt plot'), 'missing fabric header');
+  assert.ok(res.gcode.includes('; Marker: Tulip fine-tip'), 'missing marker line');
+  assert.ok(res.gcode.includes('G1 X10 Y0 F600'), 'draw moves should use 600, got:\n' + res.gcode);
+  assert.ok(!res.gcode.includes('F1000'), 'paper feed 1000 should not appear in fabric mode');
+});
+
+check('fabric: custom fabric feed is respected, servo mode still uses M3/M5', () => {
+  const res = S.generateGcode([{ points: [{ x: 0, y: 0 }, { x: 10, y: 0 }], closed: false }],
+    { drawFeed: 1000, fabric: { enabled: true, marker: 'Edding', drawFeed: 450 } });
+  assert.ok(res.gcode.includes('G1 X10 Y0 F450'), 'draw moves should use 450');
+  assert.ok(res.gcode.includes('; Marker: Edding'), 'missing Edding marker line');
+  const servo = S.generateGcode([{ points: [{ x: 0, y: 0 }, { x: 10, y: 0 }], closed: false }],
+    { penMode: 'servo', servoUp: 0, servoDown: 90, fabric: { enabled: true, marker: 'ARTISTRO' } });
+  assert.ok(servo.gcode.includes('M3 S90'), 'fabric + servo should still use M3');
+  assert.ok(servo.gcode.includes('; Fabric mode: T-shirt plot'), 'fabric header missing in servo mode');
+});
+
+check('fabric off: no fabric header, paper feed kept', () => {
+  const res = S.generateGcode([{ points: [{ x: 0, y: 0 }, { x: 10, y: 0 }], closed: false }],
+    { drawFeed: 1000 });
+  assert.ok(!res.gcode.includes('Fabric mode'), 'paper mode should not mention fabric');
+  assert.ok(res.gcode.includes('G1 X10 Y0 F1000'), 'paper feed should be 1000');
+});
+
+check('shirtPlacement: design centred on the chest, top offset below the collar', () => {
+  // Design 100 x 50 mm, shirt 500 x 690, print area 280 x 350, 70 below collar.
+  const p = S.shirtPlacement({ minX: 0, minY: 0, maxX: 100, maxY: 50 },
+    { width: 500, height: 690 }, { maxPrintWidth: 280, maxPrintHeight: 350, topOffset: 70 });
+  assert.strictEqual(p.scale, 1, 'small design should not scale up');
+  assert.strictEqual(p.width, 100);
+  assert.strictEqual(p.height, 50);
+  assert.strictEqual(p.chest.x, 200, 'centred: (500-100)/2 = 200');
+  assert.strictEqual(p.chest.y, 570, 'top edge 70 below collar: 690-70-50 = 570');
+  assert.strictEqual(p.offsetX, 200);
+  assert.strictEqual(p.offsetY, 570);
+  assert.deepStrictEqual(p.printArea, { x: 110, y: 270, width: 280, height: 350 });
+  // Applying the placement maps the design corners onto the chest rect.
+  const tl = { x: 0 * p.scale + p.offsetX, y: 50 * p.scale + p.offsetY };
+  assert.deepStrictEqual(tl, { x: 200, y: 620 }, 'design top-left should sit at chest top-left');
+});
+
+check('shirtPlacement: large design scales down to fit, keeps aspect, stays centred', () => {
+  // Design 400 x 200 mm (offset origin) — wider than the 280 print area.
+  const p = S.shirtPlacement({ minX: 10, minY: 20, maxX: 410, maxY: 220 },
+    { width: 500, height: 690 }, { maxPrintWidth: 280, maxPrintHeight: 350, topOffset: 70 });
+  assert.ok(Math.abs(p.scale - 0.7) < 1e-9, 'scale should be 280/400 = 0.7, got ' + p.scale);
+  assert.ok(Math.abs(p.width - 280) < 1e-9);
+  assert.ok(Math.abs(p.height - 140) < 1e-9);
+  assert.ok(Math.abs(p.chest.x - 110) < 1e-9, 'centred in the 280-wide print area');
+  assert.ok(Math.abs(p.chest.y - (690 - 70 - 140)) < 1e-9, 'top edge 70 below collar');
+  // A tall design is limited by height instead.
+  const tall = S.shirtPlacement({ minX: 0, minY: 0, maxX: 100, maxY: 700 },
+    { width: 500, height: 690 }, { maxPrintWidth: 280, maxPrintHeight: 350, topOffset: 70 });
+  assert.ok(Math.abs(tall.scale - 0.5) < 1e-9, 'scale should be 350/700 = 0.5');
+  assert.ok(Math.abs(tall.chest.x - (500 - 50) / 2) < 1e-9, 'tall design still centred');
+});
+
 check('serial: prepareLines strips comments, blanks and % markers', () => {
   assert.deepStrictEqual(Serial.prepareLines(
     'G21 ; mm\r\n\nG90 ; absolute\n; a comment\nG0 X0 Y0 (travel)\n%\nM2 ; end\n'),

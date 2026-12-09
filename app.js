@@ -46,7 +46,16 @@
       penDownZ: num($('pen-down-z').value, 0),
       penMode: $('pen-mode').value,
       servoUp: num($('servo-up').value, 0),
-      servoDown: num($('servo-down').value, 90)
+      servoDown: num($('servo-down').value, 90),
+      fabricMode: $('fabric-mode').checked,
+      fabricMarker: $('fabric-marker').value,
+      shirtColor: $('shirt-color').value,
+      shirtWidth: num($('shirt-w').value, 500),
+      shirtHeight: num($('shirt-h').value, 690),
+      maxPrintWidth: num($('print-w').value, 280),
+      maxPrintHeight: num($('print-h').value, 350),
+      topOffset: num($('top-offset').value, 70),
+      fabricDrawFeed: num($('fabric-feed').value, 600)
     };
   }
   function num(v, def) { var n = parseFloat(v); return isNaN(n) ? def : n; }
@@ -63,18 +72,63 @@
     try {
       state.parsed = S.parseSvg(state.svgText, settings.tolerance);
       state.machine = S.toMachineCoords(state.parsed, settings);
-      var result = S.generateGcode(state.machine.polylines, settings);
+      state.placement = null;
+      var polylines = state.machine.polylines;
+      var gcodeSettings = settings;
+      if (settings.fabricMode && polylines.length) {
+        // Place the design on the shirt chest, then generate G-code in
+        // shirt coordinates (origin = bottom-left corner of the shirt).
+        var bounds = machineBounds(polylines);
+        var placement = S.shirtPlacement(bounds,
+          { width: settings.shirtWidth, height: settings.shirtHeight },
+          { maxPrintWidth: settings.maxPrintWidth,
+            maxPrintHeight: settings.maxPrintHeight,
+            topOffset: settings.topOffset });
+        state.placement = placement;
+        polylines = polylines.map(function (pl) {
+          return {
+            closed: pl.closed,
+            points: pl.points.map(function (p) {
+              return { x: p.x * placement.scale + placement.offsetX,
+                       y: p.y * placement.scale + placement.offsetY };
+            })
+          };
+        });
+        gcodeSettings = Object.assign({}, settings, {
+          fabric: { enabled: true, marker: settings.fabricMarker,
+                    drawFeed: settings.fabricDrawFeed }
+        });
+      }
+      var result = S.generateGcode(polylines, gcodeSettings);
       state.gcode = result.gcode;
+      state.display = polylines; // what the preview draws (placed, in fabric mode)
       state.stats = result.stats;
       state.playhead = 1;
       state.playing = false;
       renderPreview();
       renderOutput();
-      setStatus(state.parsed.polylines.length + ' path(s) parsed from '
-        + (state.fileName || 'SVG') + ' — ' + state.stats.lines + ' lines of G-code.');
+      var msg = state.parsed.polylines.length + ' path(s) parsed from '
+        + (state.fileName || 'SVG') + ' — ' + state.stats.lines + ' lines of G-code.';
+      if (state.placement) {
+        msg += ' Placed on the shirt chest at '
+          + Math.round(state.placement.width) + ' x '
+          + Math.round(state.placement.height) + ' mm.';
+      }
+      setStatus(msg);
     } catch (err) {
       setStatus('Could not parse that SVG: ' + err.message, true);
     }
+  }
+
+  function machineBounds(polylines) {
+    var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    polylines.forEach(function (pl) {
+      pl.points.forEach(function (p) {
+        if (p.x < minX) minX = p.x; if (p.x > maxX) maxX = p.x;
+        if (p.y < minY) minY = p.y; if (p.y > maxY) maxY = p.y;
+      });
+    });
+    return { minX: minX, minY: minY, maxX: maxX, maxY: maxY };
   }
 
   function renderOutput() {
@@ -87,6 +141,8 @@
     $('stat-travel').textContent = (st.travelLength / 1000).toFixed(2) + ' m';
     $('stat-time').textContent = formatTime(st.estSeconds);
     $('download').disabled = false;
+    $('download').textContent = readSettings().fabricMode
+      ? '⬇ Download fabric .gcode' : '⬇ Download .gcode';
     $('copy').disabled = false;
     $('play').disabled = false;
   }
@@ -97,29 +153,78 @@
     return m > 0 ? m + 'm ' + s + 's' : s + 's';
   }
 
+  // T-shirt outline, in shirt-local mm (origin bottom-left, Y up).
+  // u/v are fractions of the shirt width/height.
+  function drawShirt(X, Y, scale, settings) {
+    var W = settings.shirtWidth, H = settings.shirtHeight;
+    var outline = [
+      [0.18, 0], [0.82, 0], [0.82, 0.68], [1.00, 0.78],
+      [0.95, 0.92], [0.72, 0.86]
+    ];
+    ctx.beginPath();
+    outline.forEach(function (pt, i) {
+      if (i === 0) ctx.moveTo(X(pt[0] * W), Y(pt[1] * H));
+      else ctx.lineTo(X(pt[0] * W), Y(pt[1] * H));
+    });
+    // Collar dip, then the left side mirrors the right.
+    ctx.quadraticCurveTo(X(0.50 * W), Y(0.78 * H), X(0.28 * W), Y(0.86 * H));
+    ctx.lineTo(X(0.05 * W), Y(0.92 * H));
+    ctx.lineTo(X(0.00 * W), Y(0.78 * H));
+    ctx.lineTo(X(0.18 * W), Y(0.68 * H));
+    ctx.closePath();
+    var light = settings.shirtColor !== 'dark';
+    ctx.fillStyle = light ? '#e5e7eb' : '#232833';
+    ctx.fill();
+    ctx.strokeStyle = light ? '#94a3b8' : '#64748b';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.fillStyle = light ? '#64748b' : '#9aa3b2';
+    ctx.font = '11px system-ui, sans-serif';
+    ctx.fillText('shirt ' + W + ' x ' + H + ' mm', X(0.18 * W) + 3, Y(0) - 5);
+  }
+
   // ------------------------------------------------------------ preview canvas
   function renderPreview() {
     var settings = readSettings();
     var W = canvas.width, H = canvas.height;
     ctx.clearRect(0, 0, W, H);
     var pad = 24;
-    var scale = Math.min((W - pad * 2) / settings.workWidth, (H - pad * 2) / settings.workHeight);
-    var ox = (W - settings.workWidth * scale) / 2;
-    var oy = (H - settings.workHeight * scale) / 2;
+    // Fabric mode: the preview space is the shirt, not the work area.
+    var spaceW = settings.fabricMode ? settings.shirtWidth : settings.workWidth;
+    var spaceH = settings.fabricMode ? settings.shirtHeight : settings.workHeight;
+    var scale = Math.min((W - pad * 2) / spaceW, (H - pad * 2) / spaceH);
+    var ox = (W - spaceW * scale) / 2;
+    var oy = (H - spaceH * scale) / 2;
     function X(x) { return ox + x * scale; }
-    function Y(y) { return oy + (settings.workHeight - y) * scale; } // machine Y up
+    function Y(y) { return oy + (spaceH - y) * scale; } // machine Y up
 
-    // Work area outline
-    ctx.strokeStyle = '#3b82f6';
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(X(0), Y(settings.workHeight), settings.workWidth * scale, settings.workHeight * scale);
-    ctx.fillStyle = '#9aa3b2';
-    ctx.font = '11px system-ui, sans-serif';
-    ctx.fillText('0,0', X(0) + 3, Y(0) - 5);
-    ctx.fillText(settings.workWidth + ' x ' + settings.workHeight + ' mm', X(0) + 3, Y(settings.workHeight) + 14);
+    if (settings.fabricMode) {
+      drawShirt(X, Y, scale, settings);
+      if (state.placement) {
+        // Dashed outline of the chest print area.
+        var pa = state.placement.printArea;
+        ctx.strokeStyle = '#f59e0b';
+        ctx.lineWidth = 1;
+        ctx.setLineDash([5, 4]);
+        ctx.strokeRect(X(pa.x), Y(pa.y + pa.height), pa.width * scale, pa.height * scale);
+        ctx.setLineDash([]);
+        ctx.fillStyle = '#f59e0b';
+        ctx.font = '11px system-ui, sans-serif';
+        ctx.fillText('print area ' + pa.width + ' x ' + pa.height + ' mm', X(pa.x) + 3, Y(pa.y + pa.height) - 5);
+      }
+    } else {
+      // Work area outline
+      ctx.strokeStyle = '#3b82f6';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(X(0), Y(spaceH), spaceW * scale, spaceH * scale);
+      ctx.fillStyle = '#9aa3b2';
+      ctx.font = '11px system-ui, sans-serif';
+      ctx.fillText('0,0', X(0) + 3, Y(0) - 5);
+      ctx.fillText(spaceW + ' x ' + spaceH + ' mm', X(0) + 3, Y(spaceH) + 14);
+    }
 
     if (!state.machine) return;
-    var pls = state.machine.polylines;
+    var pls = state.display || state.machine.polylines;
     // Count total draw segments for the playhead.
     var totalSegs = 0;
     pls.forEach(function (pl) { totalSegs += Math.max(0, pl.points.length - 1); });
@@ -239,11 +344,48 @@
     $('z-fields').style.display = this.value === 'servo' ? 'none' : '';
   });
 
+  // ------------------------------------------------------------ fabric mode
+  var MARKER_NOTES = {
+    'Tulip fine-tip': 'Tulip fine-tip: no heat setting needed — let the ink dry for a day before wearing or washing. A good first choice on light cotton.',
+    'Tulip dual-tip': 'Tulip dual-tip (fine + brush): no heat setting needed — let dry for a day. The brush tip lays down more ink, so keep the feed slow.',
+    'ARTISTRO': 'ARTISTRO: let dry, then iron on the reverse to help set the ink for a more wash-resistant finish.',
+    'Edding': 'Edding textile marker: let dry, then iron to heat-set — check the pen\u2019s own instructions for time and temperature.'
+  };
+  var SHIRT_SIZES = {
+    S: { w: 460, h: 660 }, M: { w: 500, h: 690 },
+    L: { w: 540, h: 720 }, XL: { w: 580, h: 750 }
+  };
+
+  function updateMarkerNote() {
+    $('marker-note').textContent = MARKER_NOTES[$('fabric-marker').value] || '';
+  }
+
+  $('fabric-mode').addEventListener('change', function () {
+    $('fabric-fields').style.display = this.checked ? '' : 'none';
+    if (this.checked) updateMarkerNote();
+    rebuild();
+  });
+
+  $('fabric-marker').addEventListener('change', updateMarkerNote);
+
+  $('shirt-size').addEventListener('change', function () {
+    var size = SHIRT_SIZES[this.value];
+    if (size) {
+      $('shirt-w').value = size.w;
+      $('shirt-h').value = size.h;
+    }
+    rebuild();
+  });
+  ['shirt-w', 'shirt-h'].forEach(function (id) {
+    $(id).addEventListener('input', function () { $('shirt-size').value = 'custom'; });
+  });
+
   $('download').addEventListener('click', function () {
     var blob = new Blob([state.gcode], { type: 'text/plain' });
     var a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = (state.fileName || 'drawing').replace(/\.svg$/i, '') + '.gcode';
+    var base = (state.fileName || 'drawing').replace(/\.svg$/i, '');
+    a.download = base + (readSettings().fabricMode ? '-fabric' : '') + '.gcode';
     a.click();
     setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
   });
@@ -352,8 +494,11 @@
   $('serial-send').addEventListener('click', async function () {
     if (!serialConn || !state.gcode || serialStreaming) return;
     var lines = Serial.prepareLines(state.gcode);
+    var fabricOn = readSettings().fabricMode;
     if (!window.confirm('Send ' + lines.length + ' lines of G-code to the plotter?\n\n'
-      + 'Check first: paper is in place, the pen is fitted, and the plot stays inside the work area.')) return;
+      + (fabricOn
+        ? 'Check first: the shirt is flat and held down, the fabric marker is fitted, and the plot stays inside the print area.'
+        : 'Check first: paper is in place, the pen is fitted, and the plot stays inside the work area.'))) return;
     serialStreaming = true;
     serialPaused = false;
     $('serial-progress').value = 0;

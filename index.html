@@ -68,6 +68,55 @@
       <div class="field"><label for="travel-feed">Travel feed (mm/min)</label><input id="travel-feed" type="number" value="3000" step="100"></div>
       <div class="field"><label for="draw-feed">Drawing feed (mm/min)</label><input id="draw-feed" type="number" value="1000" step="100"></div>
     </div>
+
+    <h2 style="margin-top:20px;">4 · Fabric / T-shirt mode</h2>
+    <label class="check"><input type="checkbox" id="fabric-mode"> Fabric / T-shirt mode — plot on a shirt with a fabric marker</label>
+    <div id="fabric-fields" style="display:none;">
+      <div class="field">
+        <label for="fabric-marker">Fabric marker</label>
+        <select id="fabric-marker">
+          <option value="Tulip fine-tip" selected>Tulip fine-tip</option>
+          <option value="Tulip dual-tip">Tulip dual-tip (fine + brush)</option>
+          <option value="ARTISTRO">ARTISTRO</option>
+          <option value="Edding">Edding (textile marker)</option>
+        </select>
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label for="shirt-color">Shirt colour</label>
+          <select id="shirt-color">
+            <option value="light" selected>Light</option>
+            <option value="dark">Dark</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="shirt-size">Shirt size</label>
+          <select id="shirt-size">
+            <option value="S">S</option>
+            <option value="M" selected>M</option>
+            <option value="L">L</option>
+            <option value="XL">XL</option>
+            <option value="custom">Custom</option>
+          </select>
+        </div>
+      </div>
+      <div class="field-row">
+        <div class="field"><label for="shirt-w">Shirt width (mm)</label><input id="shirt-w" type="number" value="500" step="10" min="100"></div>
+        <div class="field"><label for="shirt-h">Shirt height (mm)</label><input id="shirt-h" type="number" value="690" step="10" min="100"></div>
+      </div>
+      <div class="field-row">
+        <div class="field"><label for="print-w">Max print width (mm)</label><input id="print-w" type="number" value="280" step="10" min="10"></div>
+        <div class="field"><label for="print-h">Max print height (mm)</label><input id="print-h" type="number" value="350" step="10" min="10"></div>
+      </div>
+      <div class="field-row">
+        <div class="field"><label for="top-offset">Top offset below collar (mm)</label><input id="top-offset" type="number" value="70" step="5" min="0"></div>
+        <div class="field"><label for="fabric-feed">Fabric drawing feed (mm/min)</label><input id="fabric-feed" type="number" value="600" step="50" min="50"></div>
+      </div>
+      <p class="fabric-note" id="marker-note"></p>
+      <p class="fabric-note"><strong>Pen-down:</strong> press the marker just enough to touch the fabric — too much pressure drags and bleeds. Test on a scrap of the same fabric first, and check the marker fits your plotter's pen holder (a 3D-printed adapter may help).</p>
+      <p class="fabric-note"><strong>Before plotting:</strong> prewash the shirt (no fabric softener) and let it dry flat. Home the plotter at the bottom-left corner of the shirt — the G-code origin is the shirt's bottom-left corner.</p>
+      <p class="fabric-note" style="color:#9aa3b2;">General guidance — always check your marker's own instructions; fabric markers vary.</p>
+    </div>
   </section>
 
   <section>
@@ -100,7 +149,7 @@
     </div>
 
     <div class="panel" id="serial-panel" style="margin-top:16px;">
-      <h2>4 · Connect to plotter (USB)</h2>
+      <h2>5 · Connect to plotter (USB)</h2>
       <p class="serial-note">Send the G-code above straight to your GRBL pen plotter over USB — no
         separate sender app. Works in Chrome / Edge, served over
         <code>https://</code> or <code>http://localhost</code> (not from
