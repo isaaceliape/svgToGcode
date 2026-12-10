@@ -1,23 +1,54 @@
 # SVG to G-code Plotter
 
-A small, dependency-free web app that turns SVG artwork into GRBL G-code
+A small web app that turns SVG artwork into GRBL G-code
 for a pen plotter. Open it in a browser, drop in an SVG, preview the
 toolpaths, and download a `.gcode` file ready to send to your plotter.
 
 Everything runs locally in your browser — your SVG never leaves your machine.
 
+No runtime dependencies: the browser gets plain bundled JavaScript;
+TypeScript + [Bun](https://bun.sh) are the only tooling, and only at
+build/test time.
+
 ## Run it
 
-No build step, no install:
+Using [Bun](https://bun.sh):
 
 ```sh
-# Option 1 — just open it
-open index.html        # or double-click it in your file manager
-
-# Option 2 — serve it locally (avoids any file:// quirks)
-python3 -m http.server 8000
-# then open http://localhost:8000
+bun install
+bun run build     # bundle src/ TypeScript into dist/ (plain JS)
+bun run dev       # dev server on http://localhost:8000
 ```
+
+`bun run dev` serves the repo root, so `dist/`, `styles.css`,
+`examples/` and both pages (`/`, `/controller.html`) all work.
+During development, `bun run watch` rebuilds on save.
+
+No-build option: the committed `dist/` output is plain static JS, so
+any static server works too, e.g. `python3 -m http.server 8000`.
+Opening `index.html` directly from disk also works, but USB serial
+(Web Serial) needs http://localhost or https://.
+
+## Continuous integration & GitHub Pages
+
+`.github/workflows/ci.yml` builds with Bun on every push/PR: install,
+bundle, typecheck, test — then publishes the staged site (pages +
+bundles + assets) to **GitHub Pages** on pushes to `main`. GitHub Pages
+serves over HTTPS, which is what the Web Serial API requires, so the
+hosted copy supports USB plotting too (the plotter still plugs into the
+machine running the browser).
+
+One-time repo setting: **Settings → Pages → Source: GitHub Actions**.
+The site lives at `https://<user>.github.io/svgToGcode/`.
+
+## Controller page
+
+`controller.html` is a standalone GRBL controller: jog with the on-screen
+pad (or arrow keys / Page Up / Page Down), home, unlock, read the live
+position from `?` status reports, feed hold / resume, send raw commands
+from a console, and stream any `.gcode` file with pause/cancel and a
+progress bar. Same Web Serial support as the main page (Chrome/Edge over
+http://localhost or https://).
 
 ## How to use
 
@@ -174,20 +205,25 @@ SVG coordinates.
 | File | What it is |
 | --- | --- |
 | `index.html` | The app page |
-| `styles.css` | App styling |
-| `app.js` | UI: file loading, settings, canvas preview, playback |
-| `svg2gcode.js` | The core: SVG parsing, curve flattening, G-code generation (also loadable in Node for tests) |
-| `serial.js` | USB / Web Serial: GRBL line-by-line streaming with ok/error handling (also loadable in Node for tests) |
-| `examples/` | Star, Spiral and House sample SVGs |
-| `test/test.js` | Node tests for the parser, generator and serial streamer |
+| `controller.html` | Standalone plotter controller page |
+| `styles.css` | Shared styling |
+| `src/svg2gcode.ts` | The core: SVG parsing, curve flattening, G-code generation (pure functions, no DOM) |
+| `src/serial.ts` | USB / Web Serial: GRBL line-by-line streaming with ok/error handling (streamer is unit-testable headless) |
+| `src/app.ts` | Main page UI: file loading, settings, canvas preview, playback, USB send |
+| `src/controller.ts` | Controller page UI: jog pad, DRO, console, file streaming |
+| `server.ts` | Tiny `Bun.serve` dev server |
+| `dist/` | Bun build output (plain JS bundles the pages load) |
+| `examples/` | Star, Spiral, House and Hello sample SVGs |
+| `test/` | `bun:test` suites for the parser, generator and serial streamer |
 
-## Tests
+## Tests & typecheck
 
 ```sh
-node test/test.js
+bun test          # 42 tests
+tsc --noEmit      # via `bun run typecheck`
 ```
 
-Runs 37 checks against the parser, G-code generator and serial streamer
+Covers the parser, G-code generator and serial streamer
 (paths, curves, arcs, shapes, transforms, scaling, Z and servo pen
 modes, empty input, plus number formatting, viewBox offsets,
 flip-Y/manual scaling, custom feeds and home position, pen-lift

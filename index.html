@@ -9,7 +9,7 @@
 <body>
 <header>
   <h1>SVG to G-code <span>Plotter</span></h1>
-  <p>Turn SVG artwork into GRBL G-code for your pen plotter. No build step, no upload — everything runs in your browser.</p>
+  <p>Turn SVG artwork into GRBL G-code for your pen plotter. No build step, no upload — everything runs in your browser. Just want to drive the plotter? Use the <a href="controller.html" style="color:var(--accent);">standalone controller</a>.</p>
 </header>
 
 <main>
@@ -201,8 +201,6 @@
   <p><strong>Before running G-code on your plotter:</strong> check the work area matches your machine, the pen-up/pen-down Z heights clear the paper, and home your machine first. Start with a slow drawing feed and a pen test on scrap paper. See <a href="README.md">README.md</a> for details and current limits.</p>
 </footer>
 
-<script src="svg2gcode.js"></script>
-<script src="serial.js"></script>
-<script src="app.js"></script>
+<script type="module" src="dist/app.js"></script>
 </body>
 </html>
