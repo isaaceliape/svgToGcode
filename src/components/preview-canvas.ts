@@ -27,6 +27,18 @@ type Mapper = (v: number) => number;
 export class PreviewCanvasElement extends HTMLElement {
   private canvas = document.createElement('canvas');
   private ctx: CanvasRenderingContext2D;
+  private tokens: Record<string, string> = {};
+
+  /** Read a CSS custom property from the canvas (theme-aware). */
+  private token(name: string): string {
+    if (!(name in this.tokens)) {
+      this.tokens[name] = getComputedStyle(this.canvas).getPropertyValue(name).trim();
+    }
+    return this.tokens[name];
+  }
+  private resetTokens(): void {
+    this.tokens = {};
+  }
   private playBtn = document.createElement('button');
   private slider = document.createElement('input');
   private settings: PreviewSettings | null = null;
@@ -159,17 +171,18 @@ export class PreviewCanvasElement extends HTMLElement {
     ctx.lineTo(X(0.18 * W), Y(0.68 * H));
     ctx.closePath();
     const light = settings.shirtColor !== 'dark';
-    ctx.fillStyle = light ? '#e5e7eb' : '#232833';
+    ctx.fillStyle = this.token(light ? '--shirt-light-fill' : '--shirt-dark-fill');
     ctx.fill();
-    ctx.strokeStyle = light ? '#94a3b8' : '#64748b';
+    ctx.strokeStyle = this.token(light ? '--shirt-light-stroke' : '--shirt-dark-stroke');
     ctx.lineWidth = 1.5;
     ctx.stroke();
-    ctx.fillStyle = light ? '#64748b' : '#9aa3b2';
+    ctx.fillStyle = this.token(light ? '--shirt-light-text' : '--shirt-dark-text');
     ctx.font = '11px system-ui, sans-serif';
     ctx.fillText('shirt ' + W + ' x ' + H + ' mm', X(0.18 * W) + 3, Y(0) - 5);
   }
 
   private render(): void {
+    this.resetTokens();
     const ctx = this.ctx;
     if (!this.settings) return;
     const settings = this.settings;
@@ -191,21 +204,21 @@ export class PreviewCanvasElement extends HTMLElement {
       if (placement) {
         // Dashed outline of the chest print area.
         const pa = placement.printArea;
-        ctx.strokeStyle = '#f59e0b';
+        ctx.strokeStyle = this.token('--canvas-print-area');
         ctx.lineWidth = 1;
         ctx.setLineDash([5, 4]);
         ctx.strokeRect(X(pa.x), Y(pa.y + pa.height), pa.width * scale, pa.height * scale);
         ctx.setLineDash([]);
-        ctx.fillStyle = '#f59e0b';
+        ctx.fillStyle = this.token('--canvas-print-area');
         ctx.font = '11px system-ui, sans-serif';
         ctx.fillText('print area ' + pa.width + ' x ' + pa.height + ' mm', X(pa.x) + 3, Y(pa.y + pa.height) - 5);
       }
     } else {
       // Work area outline
-      ctx.strokeStyle = '#3b82f6';
+      ctx.strokeStyle = this.token('--canvas-area');
       ctx.lineWidth = 1.5;
       ctx.strokeRect(X(0), Y(spaceH), spaceW * scale, spaceH * scale);
-      ctx.fillStyle = '#9aa3b2';
+      ctx.fillStyle = this.token('--canvas-label');
       ctx.font = '11px system-ui, sans-serif';
       ctx.fillText('0,0', X(0) + 3, Y(0) - 5);
       ctx.fillText(spaceW + ' x ' + spaceH + ' mm', X(0) + 3, Y(spaceH) + 14);
@@ -220,7 +233,7 @@ export class PreviewCanvasElement extends HTMLElement {
     let shown = 0;
 
     // Travel moves (dashed grey) — full path, faint.
-    ctx.strokeStyle = '#64748b';
+    ctx.strokeStyle = this.token('--canvas-travel');
     ctx.lineWidth = 1;
     ctx.setLineDash([4, 4]);
     let cur: S.Point = { x: 0, y: 0 };
@@ -235,7 +248,7 @@ export class PreviewCanvasElement extends HTMLElement {
     ctx.setLineDash([]);
 
     // Drawing moves (cyan), up to the playhead.
-    ctx.strokeStyle = '#22d3ee';
+    ctx.strokeStyle = this.token('--canvas-draw');
     ctx.lineWidth = 1.8;
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
@@ -252,7 +265,7 @@ export class PreviewCanvasElement extends HTMLElement {
       ctx.stroke();
       // Start dot for each path.
       if (pl.points.length) {
-        ctx.fillStyle = '#f472b6';
+        ctx.fillStyle = this.token('--canvas-path-dot');
         ctx.beginPath();
         ctx.arc(X(pl.points[0].x), Y(pl.points[0].y), 2.5, 0, Math.PI * 2);
         ctx.fill();

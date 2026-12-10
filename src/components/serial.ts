@@ -144,7 +144,7 @@ export class GrblFilePickerElement extends ReactiveElement {
     zone.className = 'dropzone';
     zone.innerHTML = `
       <strong>Load a .gcode file</strong><br>
-      or <label style="color:#22d3ee; cursor:pointer; text-decoration:underline;">choose a file</label>
+      or <label style="color:var(--color-accent); cursor:pointer; text-decoration:underline;">choose a file</label>
       <input type="file" accept=".gcode,.nc,.ngc,.txt,text/plain" hidden>`;
     const info = document.createElement('p');
     info.className = 'serial-note';

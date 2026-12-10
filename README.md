@@ -29,6 +29,14 @@ any static server works too, e.g. `python3 -m http.server 8000`.
 Opening `index.html` directly from disk also works, but USB serial
 (Web Serial) needs http://localhost or https://.
 
+## Design system
+
+Styling is token-driven: three layers of CSS custom properties at the
+top of `styles.css` (primitives → semantic roles → component knobs),
+documented in [`docs/design-system.md`](docs/design-system.md). Dark is
+the default; a light theme is opt-in via `<html data-theme="light">` —
+the toolpath canvas reads the same tokens, so both themes stay in sync.
+
 ## Continuous integration & GitHub Pages
 
 `.github/workflows/ci.yml` builds with Bun on every push/PR: install,
@@ -221,7 +229,9 @@ SVG coordinates.
 | `server.ts` | Tiny `Bun.serve` dev server |
 | `dist/` | Bun build output (plain JS bundles the pages load) |
 | `examples/` | Star, Spiral, House and Hello sample SVGs |
-| `test/` | `bun:test` suites for the parser, generator and serial streamer |
+| `test/` | `bun:test` suites for the parser, generator, serial streamer and DOM components |
+| `docs/` | Design-system reference and the serial-bridge plan |
+| `.github/workflows/ci.yml` | Build + typecheck + test + Pages deploy |
 
 ## Tests & typecheck
 
