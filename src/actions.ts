@@ -5,7 +5,46 @@
  * state lands in the store. One connection instance per page.
  */
 import * as PS from './serial';
-import { JogAxis, appendLog, getState, update } from './store';
+import { Alert, JogAxis, appendLog, getState, update } from './store';
+
+// ------------------------------------------------------- GRBL error/alarm translation
+
+const GRBL_ERRORS: Record<string, string> = {
+  '1': 'a G-code word was missing its command letter',
+  '2': 'a numeric value has a bad format',
+  '3': 'that $ system command is not recognized',
+  '4': 'a negative value was sent where a positive one is required',
+  '5': 'homing is not enabled ($22) — enable homing or use soft limits',
+  '6': 'a settings step-pulse time is below the 3 µs minimum',
+  '7': 'the EEPROM read failed (settings restored to defaults)'
+};
+
+const GRBL_ALARMS: Record<string, string> = {
+  '1': 'hard limit triggered — jog clear of the limit switch, then Unlock ($X)',
+  '2': 'soft limit triggered — the target is outside the machine travel; jog back inside, then Unlock ($X)',
+  '3': 'the machine lost position (reset while in motion) — home ($H) before plotting',
+  '4': 'probe failed: no contact within the travel distance',
+  '5': 'probe failed: the probe contact opened before the move ended',
+  '6': 'homing failed: reset while homing',
+  '7': 'homing failed: a limit switch was never found',
+  '8': 'homing failed: could not clear the limit switch at cycle start',
+  '9': 'homing failed: could not find the limit switch within travel'
+};
+
+/** Translate a raw GRBL "error:N" / "ALARM:N" reply into plain language. */
+export function humanizeGrbl(line: string): string {
+  let m = /\berror:(\d+)/i.exec(line);
+  if (m) {
+    const meaning = GRBL_ERRORS[m[1]] ?? 'see the GRBL docs for this error code';
+    return `GRBL ${line.trim()} — ${meaning}`;
+  }
+  m = /\bALARM:(\d+)/i.exec(line);
+  if (m) {
+    const meaning = GRBL_ALARMS[m[1]] ?? 'the machine stopped for safety — home ($H) or Unlock ($X) to recover';
+    return `Machine alarm — ${meaning}`;
+  }
+  return line;
+}
 
 let conn: PS.SerialPortConnection | null = null;
 
@@ -37,6 +76,10 @@ const REPORT_RE = {
 };
 
 function applyReport(line: string): void {
+  if (/^\s*ALARM/i.test(line)) {
+    const a: Alert = { level: 'alarm', text: humanizeGrbl(line) };
+    update({ alert: a });
+  }
   const state = REPORT_RE.state.exec(line);
   if (state) update({ machineState: state[1] });
   const pos = REPORT_RE.pos.exec(line);
@@ -69,6 +112,7 @@ export function isSerialSupported(): boolean {
 export async function connect(baud: number): Promise<void> {
   if (connected()) return;
   if (!PS.isSerialSupported()) {
+    update({ alert: { level: 'error', text: 'Web Serial is not available in this browser. Use Chrome or Edge, served over https:// or http://localhost (not file://).' } });
     log('Web Serial is not supported here. Use Chrome or Edge, served over https:// or http://localhost (not file://).');
     return;
   }
@@ -90,7 +134,10 @@ export async function connect(baud: number): Promise<void> {
     const e = err as Error;
     update({ connState: 'disconnected' });
     if (e && (e.name === 'NotFoundError' || e.name === 'AbortError')) log('No port selected.');
-    else log('Connect failed: ' + e.message);
+    else {
+      update({ alert: { level: 'error', text: 'Could not connect: ' + e.message } });
+      log('Connect failed: ' + e.message);
+    }
   }
 }
 
@@ -149,6 +196,10 @@ export function setJob(name: string, text: string): void {
   update({ job: { name, text, lines: PS.prepareLines(text).length } });
 }
 
+export function clearJob(): void {
+  update({ job: null });
+}
+
 export async function streamJob(text?: string): Promise<void> {
   const job = getState().job;
   const gcode = text ?? (job ? job.text : null);
@@ -164,6 +215,8 @@ export async function streamJob(text?: string): Promise<void> {
       log(`Done — plot finished, ${res.sent} lines acknowledged by GRBL.`);
     }
   } catch (e) {
+    const msg = humanizeGrbl((e as Error).message);
+    update({ alert: { level: 'error', text: msg + ' — check the plotter before sending again.' } });
     log('Stream failed: ' + (e as Error).message + ' — check the plotter (alarm / error) before sending again.');
   }
   const progress = getState().progress;

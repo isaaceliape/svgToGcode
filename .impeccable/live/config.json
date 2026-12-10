@@ -1,0 +1,6 @@
+{
+  "files": ["index.html", "controller.html"],
+  "insertBefore": "</body>",
+  "commentSyntax": "html",
+  "cspChecked": true
+}

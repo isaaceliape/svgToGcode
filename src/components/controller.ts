@@ -417,7 +417,24 @@ export class GrblProbeElement extends ReactiveElement {
         const n = parseFloat((this.querySelector(cls) as HTMLInputElement).value);
         return isNaN(n) ? def : n;
       };
-      probeAction(num('.probe-target', -5), num('.probe-plate', 1), num('.probe-feed', 100), num('.probe-lift', 5));
+      const result = this.querySelector('.probe-result') as HTMLElement;
+      const travel = num('.probe-target', -5);
+      const plate = num('.probe-plate', 1);
+      const feed = Math.max(1, Math.min(num('.probe-feed', 100), 1000));
+      const lift = num('.probe-lift', 5);
+      // Physical-safety guards: never probe upward, never through the plate.
+      if (travel >= 0) {
+        result.textContent = 'Probe travel must be negative — the probe moves down toward the plate.';
+        result.classList.add('warning');
+        return;
+      }
+      if (Math.abs(travel) <= plate) {
+        result.textContent = `Probe travel (${travel} mm) must be longer than the plate thickness (${plate} mm), or the probe stops before contact.`;
+        result.classList.add('warning');
+        return;
+      }
+      result.classList.remove('warning');
+      probeAction(travel, plate, feed, lift);
     });
   }
 

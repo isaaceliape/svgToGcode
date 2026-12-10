@@ -5,7 +5,7 @@
 import { StatCardElement, SerialLogElement, StatusDotElement, GcodeProgressElement } from './primitives';
 import {
   GrblConnectControlsElement, GrblMachineControlsElement,
-  GrblSendControlsElement, GrblFilePickerElement
+  GrblSendControlsElement, GrblFilePickerElement, GrblAlertElement
 } from './serial';
 import {
   GrblDroElement, GrblJogPadElement, GrblMdiElement,
@@ -25,6 +25,7 @@ define('grbl-connect-controls', GrblConnectControlsElement);
 define('grbl-machine-controls', GrblMachineControlsElement);
 define('grbl-send-controls', GrblSendControlsElement);
 define('grbl-file-picker', GrblFilePickerElement);
+define('grbl-alert', GrblAlertElement);
 define('grbl-dro', GrblDroElement);
 define('grbl-jog-pad', GrblJogPadElement);
 define('grbl-mdi', GrblMdiElement);

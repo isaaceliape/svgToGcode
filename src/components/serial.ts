@@ -8,7 +8,7 @@ import {
   cancelStream, connect, disconnect, pauseStream, resumeStream, sendRaw,
   setJob, streamJob, writeRealtime
 } from '../actions';
-import { AppState } from '../store';
+import { AppState, update } from '../store';
 import { ReactiveElement } from './base';
 
 // ---------------------------------------------------------------- connect-controls
@@ -128,6 +128,45 @@ export class GrblSendControlsElement extends ReactiveElement {
     (this.querySelector('.pause') as HTMLButtonElement).disabled = !s.streaming || s.paused;
     (this.querySelector('.cont') as HTMLButtonElement).disabled = !s.streaming || !s.paused;
     (this.querySelector('.cancel') as HTMLButtonElement).disabled = !s.streaming;
+  }
+}
+
+// ---------------------------------------------------------------- alert banner
+
+/** Loud failure state: amber for machine alarms, red for connection /
+ *  stream errors. Offers recovery actions; dismissible. */
+export class GrblAlertElement extends ReactiveElement {
+  private built = false;
+
+  connectedCallback(): void {
+    super.connectedCallback();
+    if (this.built) return;
+    this.built = true;
+    this.innerHTML = `
+      <div class="grbl-alert" style="display:none;">
+        <span class="alert-mark">▲</span>
+        <span class="alert-text"></span>
+        <button class="alert-unlock" title="Unlock after an alarm">Unlock ($X)</button>
+        <button class="alert-home" title="Re-home the machine">⌂ Home ($H)</button>
+        <button class="alert-dismiss" title="Dismiss">✕</button>
+      </div>`;
+    (this.querySelector('.alert-unlock') as HTMLButtonElement).addEventListener('click', () => sendRaw('$X'));
+    (this.querySelector('.alert-home') as HTMLButtonElement).addEventListener('click', () => sendRaw('$H'));
+    (this.querySelector('.alert-dismiss') as HTMLButtonElement).addEventListener('click', () => update({ alert: null }));
+  }
+
+  protected onState(s: AppState): void {
+    const box = this.querySelector('.grbl-alert') as HTMLElement | null;
+    if (!box) return;
+    const a = s.alert;
+    if (!a) { box.style.display = 'none'; return; }
+    box.style.display = 'flex';
+    box.className = 'grbl-alert ' + (a.level === 'alarm' ? 'alarm' : 'error');
+    (this.querySelector('.alert-text') as HTMLElement).textContent = a.text;
+    const alarm = a.level === 'alarm';
+    (this.querySelector('.alert-unlock') as HTMLButtonElement).style.display = alarm ? '' : 'none';
+    (this.querySelector('.alert-home') as HTMLButtonElement).style.display = alarm ? '' : 'none';
+    (this.querySelector('.alert-mark') as HTMLElement).textContent = alarm ? '▲' : '✕';
   }
 }
 

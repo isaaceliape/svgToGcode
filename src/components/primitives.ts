@@ -103,11 +103,19 @@ export class GcodeProgressElement extends ReactiveElement {
     const p = s.progress;
     if (!p || !p.total) {
       this.prog.value = 0;
+      this.label.classList.remove('done');
       this.label.textContent = '0 lines';
       return;
     }
     const pct = Math.round((p.sent / p.total) * 100);
     this.prog.value = pct;
+    // Peak moment: a finished plot earns real feedback, not a debug line.
+    if (!p.streaming && p.sent >= p.total) {
+      this.label.classList.add('done');
+      this.label.textContent = `✓ Plot finished · ${p.total} lines`;
+      return;
+    }
+    this.label.classList.remove('done');
     this.label.textContent = `${p.sent}/${p.total} · ${pct}%`;
   }
 }

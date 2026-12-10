@@ -29,57 +29,18 @@
       <code>https://</code> or <code>http://localhost</code> (not from
       <code>file://</code>, and not in Firefox / Safari). Plug the plotter in,
       click Connect, and pick the USB serial port in the browser picker.</p>
-    <p class="serial-status"><span id="dot" class="dot"></span><span id="status-label">Not connected</span>
-      · <span id="machine-state">–</span></p>
-    <div class="field-row">
-      <div class="field">
-        <label for="baud">Baud rate</label>
-        <select id="baud">
-          <option value="9600">9600</option>
-          <option value="115200" selected>115200 (GRBL default)</option>
-          <option value="250000">250000</option>
-        </select>
-      </div>
-      <div class="field">
-        <label>Connection</label>
-        <div class="btn-row" style="margin:0;">
-          <button id="connect" class="primary">🔌 Connect</button>
-          <button id="disconnect" disabled>Disconnect</button>
-        </div>
-      </div>
-    </div>
-    <div class="btn-row">
-      <button id="home" disabled>⌂ Home ($H)</button>
-      <button id="unlock" disabled>Unlock ($X)</button>
-      <button id="settings" disabled>Settings ($$)</button>
-    </div>
+    <status-dot></status-dot>
+    <grbl-alert></grbl-alert>
+    <grbl-connect-controls></grbl-connect-controls>
+    <grbl-machine-controls></grbl-machine-controls>
 
     <h2 style="margin-top:20px;">Position (WPos, mm)</h2>
     <grbl-dro></grbl-dro>
 
-    <h2 style="margin-top:20px;">Feed control</h2>
-    <div class="btn-row">
-      <button id="hold" disabled>⏸ Hold (!)</button>
-      <button id="resume" disabled>▶ Resume (~)</button>
-    </div>
-
     <h2 style="margin-top:20px;">Send G-code file</h2>
-    <div class="dropzone" id="file-drop">
-      <strong>Load a .gcode file</strong><br>
-      or <label for="file-input" style="color:#22d3ee; cursor:pointer; text-decoration:underline;">choose a file</label>
-      <input type="file" id="file-input" accept=".gcode,.nc,.ngc,.txt,text/plain" hidden>
-    </div>
-    <p class="serial-note"><span id="file-name">No file loaded</span> <span id="file-info"></span></p>
-    <div class="btn-row">
-      <button id="send-file" class="primary" disabled>▶ Send to plotter</button>
-      <button id="pause" disabled>⏸ Pause</button>
-      <button id="resume-stream" disabled>⏵ Continue</button>
-      <button id="cancel" disabled>✕ Cancel</button>
-    </div>
-    <div id="progress-row">
-      <progress id="progress" max="100" value="0"></progress>
-      <span id="progress-label">0 lines</span>
-    </div>
+    <grbl-file-picker></grbl-file-picker>
+    <grbl-send-controls></grbl-send-controls>
+    <gcode-progress></gcode-progress>
   </section>
 
   <section>

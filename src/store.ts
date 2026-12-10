@@ -24,6 +24,11 @@ export interface Progress {
   streaming: boolean;
 }
 
+export interface Alert {
+  level: 'alarm' | 'error';
+  text: string;
+}
+
 export interface AppState {
   connState: ConnState;
   baud: number | null;
@@ -32,6 +37,7 @@ export interface AppState {
   paused: boolean;      // stream paused (feed hold)
   job: Job | null;
   progress: Progress | null;
+  alert: Alert | null;  // loud failure state (alarm / stream error)
   log: string[];        // serial log lines (ring buffer, immutable refs)
   machineState: string | null;
   wpos: number[] | null;
@@ -55,6 +61,7 @@ const state: AppState = {
   paused: false,
   job: null,
   progress: null,
+  alert: null,
   log: [],
   machineState: null,
   wpos: null,
