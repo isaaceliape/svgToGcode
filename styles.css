@@ -124,10 +124,13 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #64748b; }
 .dot.on { background: #22c55e; box-shadow: 0 0 6px #22c55e; }
 .dot.busy { background: #f59e0b; box-shadow: 0 0 6px #f59e0b; }
-#serial-progress-row { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; }
-#serial-progress { flex: 1; height: 10px; accent-color: var(--accent); }
-#serial-progress-label { font-size: 0.85rem; color: var(--muted); min-width: 36px; text-align: right; }
-#serial-log {
+/* ---- custom elements (light DOM; hosts need their own display) ---- */
+serial-log { display: block; }
+status-dot { display: flex; align-items: center; gap: 8px; font-size: 0.9rem; margin: 0 0 12px; }
+gcode-progress { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; }
+gcode-progress > progress { flex: 1; height: 10px; accent-color: var(--accent); min-width: 0; }
+gcode-progress > span { font-size: 0.85rem; color: var(--muted); min-width: 36px; text-align: right; }
+.serial-log {
   width: 100%;
   min-height: 110px;
   max-height: 220px;

@@ -29,6 +29,8 @@
   .zpad { display: flex; gap: 6px; justify-content: center; }
   .zpad button { width: 64px; height: 44px; font-size: 1.05rem; padding: 0; }
   #console-input { width: 100%; margin-bottom: 8px; }
+  serial-log { min-height: 180px; }
+  serial-log .serial-log { max-height: 300px; }
   #log {
     width: 100%;
     min-height: 180px;
@@ -45,9 +47,6 @@
     margin: 0;
     color: #c9d4e3;
   }
-  #progress { flex: 1; height: 10px; accent-color: var(--accent); }
-  #progress-row { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; }
-  #progress-label { font-size: 0.85rem; color: var(--muted); min-width: 120px; text-align: right; }
   .mdi-del { padding: 2px 7px; font-size: 0.75rem; color: #f87171; }
   .key-row {
     display: flex;
@@ -243,7 +242,7 @@
       <p class="serial-note">Type any GRBL command and press Enter — e.g. <code>$$</code> for settings, <code>G0 X10 Y0</code> to move, <code>M3 S90</code> for a servo pen-down.</p>
       <input id="console-input" placeholder="e.g. $$" disabled autocomplete="off" spellcheck="false">
       <div class="btn-row"><button id="console-send" disabled class="primary">Send</button></div>
-      <pre id="log">Serial log — connect to see your plotter's replies here.</pre>
+      <serial-log placeholder="Serial log — connect to see your plotter's replies here."></serial-log>
     </div>
   </section>
 </main>

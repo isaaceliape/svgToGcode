@@ -1,9 +1,14 @@
 /**
  * app.ts — UI for the SVG to G-code plotter page (index.html).
- * Imports svg2gcode.ts for parsing/G-code and serial.ts for USB streaming.
+ * Imports svg2gcode.ts for parsing/G-code. Serial sending is handled by
+ * the shared grbl-* components (see src/components) backed by
+ * actions.ts + store.ts; this file keeps the SVG-side page glue.
  */
 import * as S from './svg2gcode';
-import * as Serial from './serial';
+import './components/index';
+import type { StatCardElement } from './components/primitives';
+import { getState } from './store';
+import { setJob, streamJob } from './actions';
 
 const EXAMPLES: Record<string, string> = {
   star: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">'
@@ -185,21 +190,23 @@ function machineBounds(polylines: S.Polyline[]): S.DesignBounds {
   return { minX, minY, maxX, maxY };
 }
 
-let renderOutput: () => void = function (): void {
+function renderOutput(): void {
   $('gcode').textContent = state.gcode || '; Load an SVG to generate G-code.';
   const st = state.stats;
   if (!st) return;
-  $('stat-paths').textContent = String(st.paths);
-  $('stat-lines').textContent = String(st.lines);
-  $('stat-draw').textContent = (st.drawLength / 1000).toFixed(2) + ' m';
-  $('stat-travel').textContent = (st.travelLength / 1000).toFixed(2) + ' m';
-  $('stat-time').textContent = formatTime(st.estSeconds);
+  const stat = (id: string): HTMLElement => $(id);
+  stat('stat-paths').textContent = String(st.paths);
+  stat('stat-lines').textContent = String(st.lines);
+  stat('stat-draw').textContent = (st.drawLength / 1000).toFixed(2) + ' m';
+  stat('stat-travel').textContent = (st.travelLength / 1000).toFixed(2) + ' m';
+  stat('stat-time').textContent = formatTime(st.estSeconds);
   ($('download') as HTMLButtonElement).disabled = false;
   $('download').textContent = readSettings().fabricMode
     ? '⬇ Download fabric .gcode' : '⬇ Download .gcode';
   ($('copy') as HTMLButtonElement).disabled = false;
-  ($('play') as HTMLButtonElement).disabled = false;
-};
+  // Make the generated G-code available to the serial send controls.
+  setJob(state.fileName || 'drawing', state.gcode);
+}
 
 function formatTime(sec: number): string {
   sec = Math.max(0, Math.round(sec));
@@ -479,167 +486,24 @@ $('progress').addEventListener('input', function (this: HTMLInputElement) {
   renderPreview();
 });
 
-// ------------------------------------------------------------ USB serial (GRBL)
-let serialConn: Serial.SerialPortConnection | null = null;
-let serialStreaming = false;
-let serialPaused = false;
-
-function logSerial(text: string): void {
-  const el = $('serial-log');
-  if (el.textContent.indexOf('Serial log — connect') === 0) el.textContent = '';
-  el.textContent += text + '\n';
-  // Keep the log bounded so a long plot does not grow the page forever.
-  const lines = el.textContent.split('\n');
-  if (lines.length > 300) el.textContent = lines.slice(-300).join('\n');
-  el.scrollTop = el.scrollHeight;
+// ------------------------------------------------------------ USB serial
+// The serial chrome (connect, machine buttons, send controls, progress,
+// log) is rendered by the shared grbl-* components; this page only adds
+// the fabric-specific safety confirm before sending.
+const sendControls = document.querySelector('grbl-send-controls');
+if (sendControls) {
+  sendControls.addEventListener('send', (e) => {
+    e.preventDefault();
+    const job = getState().job;
+    if (!job) return;
+    const fabricOn = readSettings().fabricMode;
+    if (!window.confirm('Send ' + job.lines + ' lines of G-code to the plotter?\n\n'
+      + (fabricOn
+        ? 'Check first: the shirt is flat and held down, the fabric marker is fitted, and the plot stays inside the print area.'
+        : 'Check first: paper is in place, the pen is fitted, and the plot stays inside the work area.'))) return;
+    streamJob(job.text);
+  });
 }
-
-function setSerialStatus(text: string, mode: string): void {
-  $('serial-status').textContent = text;
-  $('serial-dot').className = 'dot' + (mode === 'on' ? ' on' : mode === 'busy' ? ' busy' : '');
-}
-
-function updateSerialButtons(): void {
-  const connected = !!(serialConn && serialConn.connected);
-  const send = $('serial-send') as HTMLButtonElement;
-  const pause = $('serial-pause') as HTMLButtonElement;
-  const cancel = $('serial-cancel') as HTMLButtonElement;
-  const home = $('serial-home') as HTMLButtonElement;
-  const unlock = $('serial-unlock') as HTMLButtonElement;
-  const disconnect = $('serial-disconnect') as HTMLButtonElement;
-  const connect = $('serial-connect') as HTMLButtonElement;
-  connect.disabled = connected || serialStreaming;
-  disconnect.disabled = !connected;
-  send.disabled = !connected || !state.gcode || serialStreaming;
-  pause.disabled = !serialStreaming;
-  cancel.disabled = !serialStreaming;
-  home.disabled = !connected || serialStreaming;
-  unlock.disabled = !connected || serialStreaming;
-  pause.textContent = serialPaused ? '▶ Resume' : '⏸ Pause';
-}
-
-function serialProgress(sent: number, total: number): void {
-  const pct = total ? Math.round(sent / total * 100) : 0;
-  ($('serial-progress') as HTMLProgressElement).value = pct;
-  $('serial-progress-label').textContent = pct + '%';
-  if (total) setSerialStatus('Plotting… ' + sent + ' / ' + total + ' lines', 'busy');
-}
-
-$('serial-connect').addEventListener('click', async () => {
-  if (!Serial.isSerialSupported()) {
-    setSerialStatus('Web Serial is not supported in this browser — use Chrome or Edge.', '');
-    logSerial('Web Serial is not supported here. Use Chrome or Edge, served over https:// or http://localhost (not file://).');
-    return;
-  }
-  setSerialStatus('Choose the plotter port…', 'busy');
-  logSerial('Opening the port picker — pick the USB serial port for your plotter.');
-  try {
-    const conn = new Serial.SerialPortConnection({
-      onLog: (text) => { logSerial('← ' + text); },
-      onStatus: () => { /* status is driven below */ },
-      onProgress: serialProgress
-    });
-    await conn.connect(parseInt(($('baud') as HTMLSelectElement).value, 10) || Serial.DEFAULT_BAUD);
-    serialConn = conn;
-    setSerialStatus('Connected — ' + (($('baud') as HTMLSelectElement).value || Serial.DEFAULT_BAUD) + ' baud', 'on');
-    logSerial('Connected. Waiting for the GRBL greeting… (GRBL resets when the port opens.)');
-    updateSerialButtons();
-  } catch (err) {
-    const e = err as Error;
-    if (e && (e.name === 'NotFoundError' || e.name === 'AbortError')) {
-      setSerialStatus('Not connected — no port selected.', '');
-      logSerial('No port selected.');
-    } else {
-      setSerialStatus('Could not connect: ' + e.message, '');
-      logSerial('Connect failed: ' + e.message);
-    }
-    updateSerialButtons();
-  }
-});
-
-$('serial-disconnect').addEventListener('click', async () => {
-  if (!serialConn) return;
-  try { await serialConn.disconnect(); } catch (err) { logSerial('Disconnect: ' + (err as Error).message); }
-  serialConn = null;
-  serialStreaming = false;
-  serialPaused = false;
-  setSerialStatus('Not connected', '');
-  logSerial('Disconnected.');
-  ($('serial-progress') as HTMLProgressElement).value = 0;
-  $('serial-progress-label').textContent = '0%';
-  updateSerialButtons();
-});
-
-$('serial-send').addEventListener('click', async () => {
-  if (!serialConn || !state.gcode || serialStreaming) return;
-  const lines = Serial.prepareLines(state.gcode);
-  const fabricOn = readSettings().fabricMode;
-  if (!window.confirm('Send ' + lines.length + ' lines of G-code to the plotter?\n\n'
-    + (fabricOn
-      ? 'Check first: the shirt is flat and held down, the fabric marker is fitted, and the plot stays inside the print area.'
-      : 'Check first: paper is in place, the pen is fitted, and the plot stays inside the work area.'))) return;
-  serialStreaming = true;
-  serialPaused = false;
-  ($('serial-progress') as HTMLProgressElement).value = 0;
-  $('serial-progress-label').textContent = '0%';
-  setSerialStatus('Plotting… 0 / ' + lines.length + ' lines', 'busy');
-  logSerial('Sending ' + lines.length + ' lines…');
-  updateSerialButtons();
-  try {
-    const result = await serialConn.stream(state.gcode);
-    if (result.cancelled) {
-      setSerialStatus('Cancelled after ' + result.sent + ' / ' + result.total + ' lines.', '');
-      logSerial('Cancelled after ' + result.sent + ' lines. Pen is up at the end of the file — check the plotter before restarting.');
-    } else {
-      setSerialStatus('Done — ' + result.sent + ' lines sent.', 'on');
-      logSerial('Done — plot finished, ' + result.sent + ' lines acknowledged by GRBL.');
-    }
-  } catch (err) {
-    setSerialStatus('Plot stopped: ' + (err as Error).message, '');
-    logSerial('Plot stopped: ' + (err as Error).message + ' — check the plotter (alarm / error) before sending again.');
-  }
-  serialStreaming = false;
-  serialPaused = false;
-  updateSerialButtons();
-});
-
-$('serial-pause').addEventListener('click', () => {
-  if (!serialConn || !serialStreaming) return;
-  if (serialPaused) { serialConn.resume(); serialPaused = false; logSerial('Resumed.'); }
-  else { serialConn.pause(); serialPaused = true; logSerial('Paused — the plotter finishes the current line, then waits.'); }
-  updateSerialButtons();
-});
-
-$('serial-cancel').addEventListener('click', () => {
-  if (!serialConn || !serialStreaming) return;
-  serialConn.cancel();
-  logSerial('Cancelling — stopping after the current line…');
-});
-
-$('serial-home').addEventListener('click', async () => {
-  if (!serialConn) return;
-  setSerialStatus('Homing…', 'busy');
-  logSerial('→ $H (home)');
-  try { await serialConn.sendCommand('$H'); setSerialStatus('Connected — homed.', 'on'); logSerial('Homing finished.'); }
-  catch (err) { setSerialStatus('Home failed: ' + (err as Error).message, ''); logSerial('Home failed: ' + (err as Error).message); }
-  updateSerialButtons();
-});
-
-$('serial-unlock').addEventListener('click', async () => {
-  if (!serialConn) return;
-  logSerial('→ $X (unlock)');
-  try { await serialConn.sendCommand('$X'); logSerial('Unlocked.'); }
-  catch (err) { logSerial('Unlock failed: ' + (err as Error).message); }
-  updateSerialButtons();
-});
-
-// Serial buttons also depend on whether G-code exists yet.
-const baseRenderOutput = renderOutput;
-renderOutput = function (): void {
-  baseRenderOutput();
-  updateSerialButtons();
-};
-updateSerialButtons();
 
 // Resize canvas to its displayed size (keeps preview crisp).
 function fitCanvas(): void {

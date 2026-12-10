@@ -1,0 +1,186 @@
+/**
+ * serial.ts (components) — the shared serial "chrome": connection
+ * controls, machine buttons, send controls and the G-code file picker.
+ * These replace the panels duplicated between index.html and
+ * controller.html; all behavior lives in actions.ts.
+ */
+import {
+  cancelStream, connect, disconnect, pauseStream, resumeStream, sendRaw,
+  setJob, streamJob, writeRealtime
+} from '../actions';
+import { AppState } from '../store';
+import { ReactiveElement } from './base';
+
+// ---------------------------------------------------------------- connect-controls
+
+export class GrblConnectControlsElement extends ReactiveElement {
+  private built = false;
+
+  connectedCallback(): void {
+    super.connectedCallback();
+    if (this.built) return;
+    this.built = true;
+    this.innerHTML = `
+      <div class="field-row">
+        <div class="field">
+          <label>Baud rate</label>
+          <select class="baud">
+            <option value="9600">9600</option>
+            <option value="115200" selected>115200 (GRBL default)</option>
+            <option value="250000">250000</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Connection</label>
+          <div class="btn-row" style="margin:0;">
+            <button class="connect primary">🔌 Connect</button>
+            <button class="disconnect" disabled>Disconnect</button>
+          </div>
+        </div>
+      </div>`;
+    (this.querySelector('.connect') as HTMLButtonElement).addEventListener('click', () => {
+      const select = this.querySelector('.baud') as HTMLSelectElement;
+      connect(parseInt(select.value, 10) || 115200);
+    });
+    (this.querySelector('.disconnect') as HTMLButtonElement).addEventListener('click', () => {
+      disconnect();
+    });
+  }
+
+  protected onState(s: AppState): void {
+    const c = this.querySelector('.connect') as HTMLButtonElement | null;
+    const d = this.querySelector('.disconnect') as HTMLButtonElement | null;
+    const sel = this.querySelector('.baud') as HTMLSelectElement | null;
+    if (!c) return;
+    const offline = s.connState === 'disconnected';
+    c.disabled = !offline;
+    d!.disabled = offline;
+    sel!.disabled = !offline;
+  }
+}
+
+// ---------------------------------------------------------------- machine-controls
+
+export class GrblMachineControlsElement extends ReactiveElement {
+  private built = false;
+
+  connectedCallback(): void {
+    super.connectedCallback();
+    if (this.built) return;
+    this.built = true;
+    this.innerHTML = `
+      <div class="btn-row">
+        <button class="home">⌂ Home ($H)</button>
+        <button class="unlock">Unlock ($X)</button>
+        <button class="settings">Settings ($$)</button>
+        <button class="hold" title="Feed hold — pause motion now">⏸ Hold (!)</button>
+        <button class="resume" title="Cycle resume">▶ Resume (~)</button>
+      </div>`;
+    (this.querySelector('.home') as HTMLButtonElement).addEventListener('click', () => sendRaw('$H'));
+    (this.querySelector('.unlock') as HTMLButtonElement).addEventListener('click', () => sendRaw('$X'));
+    (this.querySelector('.settings') as HTMLButtonElement).addEventListener('click', () => sendRaw('$$'));
+    (this.querySelector('.hold') as HTMLButtonElement).addEventListener('click', () => writeRealtime('!'));
+    (this.querySelector('.resume') as HTMLButtonElement).addEventListener('click', () => writeRealtime('~'));
+  }
+
+  protected onState(s: AppState): void {
+    const offline = s.connState !== 'connected' || s.busy;
+    this.querySelectorAll('button').forEach((b) => { (b as HTMLButtonElement).disabled = offline; });
+  }
+}
+
+// ---------------------------------------------------------------- send-controls
+
+export class GrblSendControlsElement extends ReactiveElement {
+  private built = false;
+
+  connectedCallback(): void {
+    super.connectedCallback();
+    if (this.built) return;
+    this.built = true;
+    this.innerHTML = `
+      <div class="btn-row">
+        <button class="send primary">▶ Send to plotter</button>
+        <button class="pause" disabled>⏸ Pause</button>
+        <button class="cont" disabled>⏵ Continue</button>
+        <button class="cancel" disabled>✕ Cancel</button>
+      </div>`;
+    (this.querySelector('.send') as HTMLButtonElement).addEventListener('click', () => {
+      // Pages may intercept (e.g. index.html adds a safety confirm);
+      // default action streams the current job.
+      const ev = new CustomEvent('send', { cancelable: true });
+      this.dispatchEvent(ev);
+      if (!ev.defaultPrevented) streamJob();
+    });
+    (this.querySelector('.pause') as HTMLButtonElement).addEventListener('click', () => pauseStream());
+    (this.querySelector('.cont') as HTMLButtonElement).addEventListener('click', () => resumeStream());
+    (this.querySelector('.cancel') as HTMLButtonElement).addEventListener('click', () => {
+      cancelStream();
+      (this.querySelector('.cancel') as HTMLButtonElement).disabled = true;
+    });
+  }
+
+  protected onState(s: AppState): void {
+    const send = this.querySelector('.send') as HTMLButtonElement | null;
+    if (!send) return;
+    const online = s.connState === 'connected';
+    send.disabled = !online || !s.job || s.busy || s.streaming;
+    (this.querySelector('.pause') as HTMLButtonElement).disabled = !s.streaming || s.paused;
+    (this.querySelector('.cont') as HTMLButtonElement).disabled = !s.streaming || !s.paused;
+    (this.querySelector('.cancel') as HTMLButtonElement).disabled = !s.streaming;
+  }
+}
+
+// ---------------------------------------------------------------- file-picker
+
+export class GrblFilePickerElement extends ReactiveElement {
+  private built = false;
+
+  connectedCallback(): void {
+    super.connectedCallback();
+    if (this.built) return;
+    this.built = true;
+    const zone = document.createElement('div');
+    zone.className = 'dropzone';
+    zone.innerHTML = `
+      <strong>Load a .gcode file</strong><br>
+      or <label style="color:#22d3ee; cursor:pointer; text-decoration:underline;">choose a file</label>
+      <input type="file" accept=".gcode,.nc,.ngc,.txt,text/plain" hidden>`;
+    const info = document.createElement('p');
+    info.className = 'serial-note';
+    info.innerHTML = '<span class="file-name">No file loaded</span> <span class="file-info"></span>';
+    this.appendChild(zone);
+    this.appendChild(info);
+
+    const input = zone.querySelector('input') as HTMLInputElement;
+    zone.querySelector('label')!.addEventListener('click', () => input.click());
+    input.addEventListener('change', () => {
+      const f = input.files![0];
+      if (f) this.readFile(f);
+    });
+    ['dragenter', 'dragover'].forEach((ev) => {
+      zone.addEventListener(ev, (e) => { e.preventDefault(); zone.classList.add('drag'); });
+    });
+    ['dragleave', 'drop'].forEach((ev) => {
+      zone.addEventListener(ev, (e) => { e.preventDefault(); zone.classList.remove('drag'); });
+    });
+    zone.addEventListener('drop', (e) => {
+      const f = (e as DragEvent).dataTransfer!.files[0];
+      if (f) this.readFile(f);
+    });
+  }
+
+  private readFile(f: File): void {
+    const reader = new FileReader();
+    reader.onload = () => setJob(f.name, String(reader.result));
+    reader.readAsText(f);
+  }
+
+  protected onState(s: AppState): void {
+    const name = this.querySelector('.file-name') as HTMLElement | null;
+    if (!name) return;
+    name.textContent = s.job ? s.job.name : 'No file loaded';
+    (this.querySelector('.file-info') as HTMLElement).textContent =
+      s.job ? `${s.job.lines} lines to send` : '';
+  }
+}
