@@ -509,6 +509,92 @@
     };
   }
 
+  // ------------------------------------------------------- path ordering
+  //
+  // Pen-up travel is wasted time: the pen lifts, moves, and lowers again
+  // without drawing anything. Before generating G-code, reorder the paths
+  // so each next path starts as close as possible to where the pen ended:
+  //   - Greedy nearest neighbour: from the pen's current position, pick
+  //     the remaining path whose nearer end is closest.
+  //   - Open paths may be flipped: if the far end is nearer, draw the
+  //     path backwards instead. Two parallel lines are the classic case —
+  //     draw the first left-to-right, then step across to the near end of
+  //     the second line and draw it right-to-left, instead of travelling
+  //     all the way back to its start.
+  //   - Closed loops may start at any vertex: rotate the loop so its
+  //     nearest vertex becomes the start (the pen ends where it started).
+  // This is a greedy heuristic, not an exact travelling-salesman solve —
+  // exact is exponential and unnecessary here; greedy is fast and close.
+  // It never changes what gets drawn, only the order and direction.
+  // Input polylines are not mutated; a new ordered array is returned.
+
+  function optimizePaths(polylines, startPos) {
+    var start = startPos || { x: 0, y: 0 };
+    var remaining = [];
+    polylines.forEach(function (pl) {
+      if (!pl.points || pl.points.length < 2) return;
+      var pts = pl.points.slice();
+      if (pl.closed) {
+        // Strip the duplicated closing point (last == first) so the ring
+        // can be rotated; it is re-added at the end after rotation.
+        var n = pts.length;
+        if (n >= 2 && dist(pts[n - 1], pts[0]) < 1e-9) pts = pts.slice(0, n - 1);
+        if (pts.length < 2) return;
+      }
+      remaining.push({ points: pts, closed: !!pl.closed });
+    });
+    var ordered = [];
+    var cur = { x: start.x, y: start.y };
+    while (remaining.length > 0) {
+      var bestIdx = -1, bestCost = Infinity, bestPoints = null, bestClosed = false;
+      for (var i = 0; i < remaining.length; i++) {
+        var pl = remaining[i];
+        var pts = pl.points;
+        if (pl.closed) {
+          // Nearest vertex of the ring becomes the start; pen ends there too.
+          var k = 0;
+          for (var j = 1; j < pts.length; j++) {
+            if (dist(cur, pts[j]) < dist(cur, pts[k])) k = j;
+          }
+          var cost = dist(cur, pts[k]);
+          if (cost < bestCost) {
+            bestIdx = i; bestCost = cost; bestClosed = true;
+            var rotated = pts.slice(k).concat(pts.slice(0, k));
+            rotated.push({ x: rotated[0].x, y: rotated[0].y });
+            bestPoints = rotated;
+          }
+        } else {
+          var fwdCost = dist(cur, pts[0]);
+          var revCost = dist(cur, pts[pts.length - 1]);
+          var cost2 = Math.min(fwdCost, revCost);
+          if (cost2 < bestCost) {
+            bestIdx = i; bestCost = cost2; bestClosed = false;
+            bestPoints = (revCost < fwdCost) ? pts.slice().reverse() : pts.slice();
+          }
+        }
+      }
+      ordered.push({ points: bestPoints, closed: bestClosed });
+      cur = bestPoints[bestPoints.length - 1];
+      remaining.splice(bestIdx, 1);
+    }
+    return ordered;
+  }
+
+  // Total pen-up travel (mm) for drawing polylines in the given order,
+  // starting at startPos and returning home at the end.
+  function travelLengthOf(polylines, startPos) {
+    var start = startPos || { x: 0, y: 0 };
+    var total = 0;
+    var cur = { x: start.x, y: start.y };
+    polylines.forEach(function (pl) {
+      if (!pl.points || pl.points.length < 2) return;
+      total += dist(cur, pl.points[0]);
+      cur = pl.points[pl.points.length - 1];
+    });
+    total += dist(cur, start);
+    return total;
+  }
+
   // ------------------------------------------------------- G-code generation
 
   // Fabric / T-shirt mode.
@@ -563,9 +649,13 @@
    *   fabric: { enabled, marker, drawFeed } — when enabled, the fabric
    *           draw feed (default 600 mm/min) replaces drawFeed and a
    *           header comment marks the file as a fabric plot.
+   *   optimizeTravel (default true) — reorder/flip paths with
+   *           optimizePaths so pen-up travel is minimised.
    * }
-   * Returns { gcode, stats: { lines, drawLength, travelLength, penLifts,
-   *   estSeconds, paths } }.
+   * Returns { gcode, stats: { lines, drawLength, travelLength, travelSaved,
+   *   penLifts, estSeconds, paths }, polylines } — polylines is the order
+   * actually plotted (optimised unless optimizeTravel is false), so the
+   * preview can draw the same order as the G-code.
    */
   function generateGcode(polylines, settings) {
     var s = settings || {};
@@ -581,6 +671,17 @@
     var servoDown = (s.servoDown !== undefined) ? s.servoDown : 90;
     var homeX = (s.startX !== undefined) ? s.startX : 0;
     var homeY = (s.startY !== undefined) ? s.startY : 0;
+
+    // Optimise path order (on by default) to cut pen-up travel. The
+    // drawing itself is unchanged — only the order and direction of paths.
+    var optimize = s.optimizeTravel !== false;
+    var home = { x: homeX, y: homeY };
+    var ordered = optimize ? optimizePaths(polylines, home)
+      : polylines.filter(function (pl) { return pl.points && pl.points.length >= 2; });
+    var travelSaved = 0;
+    if (optimize) {
+      travelSaved = Math.max(0, travelLengthOf(polylines, home) - travelLengthOf(ordered, home));
+    }
 
     var lines = [];
     var drawLength = 0, travelLength = 0, lifts = 0;
@@ -598,7 +699,11 @@
 
     lines.push('; Generated by SVG to G-code Plotter (svg-to-gcode-plotter)');
     lines.push('; GRBL-compatible. Units: mm, absolute positioning.');
-    lines.push('; Paths: ' + polylines.length);
+    lines.push('; Paths: ' + ordered.length);
+    if (optimize) {
+      lines.push('; Path order optimised to reduce pen-up travel'
+        + (travelSaved > 0 ? ' (saved ~' + (travelSaved / 1000).toFixed(2) + ' m)' : ''));
+    }
     if (fabricMode) {
       lines.push('; Fabric mode: T-shirt plot');
       lines.push('; Marker: ' + (fabric.marker || 'fabric marker'));
@@ -610,7 +715,7 @@
     // lift counter: the initial pen-up is not a lift between paths
     lifts = 0;
 
-    polylines.forEach(function (pl) {
+    ordered.forEach(function (pl) {
       if (pl.points.length < 2) return;
       var start = pl.points[0];
       var d = dist(cur, start);
@@ -639,12 +744,14 @@
       gcode: lines.join('\n') + '\n',
       stats: {
         lines: lines.length,
-        paths: polylines.length,
+        paths: ordered.length,
         drawLength: drawLength,
         travelLength: travelLength,
+        travelSaved: travelSaved,
         penLifts: lifts,
         estSeconds: estSeconds
-      }
+      },
+      polylines: ordered
     };
   }
 
@@ -654,6 +761,8 @@
     shapeToSubpaths: shapeToSubpaths,
     toMachineCoords: toMachineCoords,
     generateGcode: generateGcode,
+    optimizePaths: optimizePaths,
+    travelLengthOf: travelLengthOf,
     shirtPlacement: shirtPlacement,
     FABRIC_DEFAULT_DRAW_FEED: FABRIC_DEFAULT_DRAW_FEED,
     parseTransform: parseTransform,

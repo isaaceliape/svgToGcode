@@ -56,6 +56,27 @@ fabric marker instead of paper:
   home the plotter there. Marker care notes in the page are general
   guidance — always check your marker's own instructions.
 
+## Path order optimisation
+
+Before generating G-code, the paths are reordered to cut pen-up travel
+(the pen lifts, moves, and lowers again without drawing anything):
+
+- **Nearest first** — from where the pen ended, the next path drawn is
+  the one whose nearer end is closest (greedy nearest neighbour).
+- **Paths can be flipped** — if a path's far end is nearer, it is drawn
+  backwards. Two parallel lines are the classic case: the first is drawn
+  left-to-right, then the pen steps across to the near end of the second
+  line and draws it right-to-left, instead of travelling all the way back
+  to its start.
+- **Closed loops start at the nearest corner** — a square or circle can
+  start at any vertex, so the loop is rotated to the vertex closest to
+  the pen.
+
+What gets drawn never changes — only the order and direction. The
+status line reports how much pen-up travel was saved, and the G-code
+header records it. It's on by default; untick **Optimise path order**
+(section 3) to keep the SVG's original path order.
+
 ## Connect to the plotter over USB
 
 The page can talk to a GRBL pen plotter directly, using the Web Serial
@@ -157,10 +178,10 @@ SVG coordinates.
 node test/test.js
 ```
 
-Runs 32 checks against the parser, G-code generator and serial streamer
+Runs 36 checks against the parser, G-code generator and serial streamer
 (paths, curves, arcs, shapes, transforms, scaling, Z and servo pen
 modes, empty input, plus number formatting, viewBox offsets,
 flip-Y/manual scaling, custom feeds and home position, pen-lift
-counting, and G-code line preparation, ok/error handling and cancel),
-plus the fabric mode checks (fabric feed override and header comment,
-and shirt-placement scaling/centring).
+counting, path-order optimisation, and G-code line preparation,
+ok/error handling and cancel), plus the fabric mode checks (fabric feed
+override and header comment, and shirt-placement scaling/centring).

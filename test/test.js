@@ -220,6 +220,74 @@ check('generateGcode: two paths = two lifts, single-point path skipped', () => {
   assert.ok(one.gcode.includes('M2'));
 });
 
+check('optimizePaths: two parallel lines — second line is drawn on the way back', () => {
+  const lines = [
+    { points: [{ x: 0, y: 0 }, { x: 100, y: 0 }], closed: false },
+    { points: [{ x: 0, y: 10 }, { x: 100, y: 10 }], closed: false }
+  ];
+  const ordered = S.optimizePaths(lines, { x: 0, y: 0 });
+  // First line drawn left-to-right as-is.
+  assert.deepStrictEqual(ordered[0].points[0], { x: 0, y: 0 });
+  assert.deepStrictEqual(ordered[0].points[1], { x: 100, y: 0 });
+  // Second line flipped: step 10 mm across, then draw right-to-left.
+  assert.deepStrictEqual(ordered[1].points[0], { x: 100, y: 10 });
+  assert.deepStrictEqual(ordered[1].points[1], { x: 0, y: 10 });
+  const opt = S.travelLengthOf(ordered, { x: 0, y: 0 });
+  const raw = S.travelLengthOf(lines, { x: 0, y: 0 });
+  assert.ok(Math.abs(opt - 20) < 0.01, 'optimised travel should be 20 mm, got ' + opt);
+  assert.ok(raw > 200, 'unordered travel should be over 200 mm, got ' + raw);
+  // Input must not be mutated.
+  assert.deepStrictEqual(lines[1].points[0], { x: 0, y: 10 });
+});
+
+check('generateGcode: optimisation cuts travel, drawing length unchanged', () => {
+  const lines = [
+    { points: [{ x: 0, y: 0 }, { x: 100, y: 0 }], closed: false },
+    { points: [{ x: 0, y: 10 }, { x: 100, y: 10 }], closed: false }
+  ];
+  const opt = S.generateGcode(lines, {});
+  const raw = S.generateGcode(lines, { optimizeTravel: false });
+  assert.ok(Math.abs(opt.stats.travelLength - 20) < 0.01,
+    'optimised travel should be 20 mm, got ' + opt.stats.travelLength);
+  assert.ok(opt.stats.travelLength < raw.stats.travelLength,
+    'optimised should beat unordered: ' + opt.stats.travelLength + ' vs ' + raw.stats.travelLength);
+  assert.ok(Math.abs(opt.stats.travelSaved - (raw.stats.travelLength - opt.stats.travelLength)) < 0.01,
+    'travelSaved should be the difference');
+  assert.strictEqual(opt.stats.drawLength, raw.stats.drawLength, 'drawing itself must not change');
+  assert.strictEqual(opt.stats.penLifts, 2);
+  assert.strictEqual(raw.stats.travelSaved, 0, 'optimisation off should save nothing');
+  assert.ok(opt.gcode.includes('; Path order optimised'), 'header should say the order was optimised');
+  assert.ok(!raw.gcode.includes('optimised'), 'header should not claim optimisation when off');
+  // With optimisation off the second line keeps its original direction.
+  assert.deepStrictEqual(raw.polylines[1].points[0], { x: 0, y: 10 });
+});
+
+check('optimizePaths: closed loop starts at its nearest vertex', () => {
+  const square = { points: [
+    { x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 10 }, { x: 0, y: 10 }, { x: 0, y: 0 }
+  ], closed: true };
+  const ordered = S.optimizePaths([square], { x: 12, y: 0 });
+  assert.deepStrictEqual(ordered[0].points[0], { x: 10, y: 0 }, 'nearest vertex (10,0) should start');
+  const last = ordered[0].points[ordered[0].points.length - 1];
+  assert.deepStrictEqual(last, { x: 10, y: 0 }, 'closed loop still ends where it started');
+  assert.strictEqual(ordered[0].points.length, 5, 'loop keeps all 4 corners + closing point');
+  assert.ok(ordered[0].closed);
+  // Same loop, approached from the other side, starts at the other corner.
+  const other = S.optimizePaths([square], { x: -3, y: 10 });
+  assert.deepStrictEqual(other[0].points[0], { x: 0, y: 10 });
+});
+
+check('optimizePaths: nearest path goes first, empty input is fine', () => {
+  const far = { points: [{ x: 90, y: 90 }, { x: 100, y: 90 }], closed: false };
+  const near = { points: [{ x: 5, y: 0 }, { x: 5, y: 10 }], closed: false };
+  const ordered = S.optimizePaths([far, near], { x: 0, y: 0 });
+  assert.deepStrictEqual(ordered[0].points[0], { x: 5, y: 0 }, 'near path should go first');
+  assert.deepStrictEqual(ordered[1].points[0], { x: 90, y: 90 });
+  assert.deepStrictEqual(S.optimizePaths([], { x: 0, y: 0 }), []);
+  assert.deepStrictEqual(S.optimizePaths([{ points: [{ x: 0, y: 0 }], closed: false }], { x: 0, y: 0 }), [],
+    'single-point paths are dropped');
+});
+
 check('servo pen mode: custom servo values in M3/M5', () => {
   const res = S.generateGcode([{ points: [{ x: 0, y: 0 }, { x: 10, y: 10 }], closed: false }],
     { penMode: 'servo', servoUp: 10, servoDown: 45 });

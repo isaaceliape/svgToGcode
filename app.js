@@ -42,6 +42,7 @@
       tolerance: num($('tolerance').value, 0.5),
       travelFeed: num($('travel-feed').value, 3000),
       drawFeed: num($('draw-feed').value, 1000),
+      optimizeTravel: $('optimize-travel').checked,
       penUpZ: num($('pen-up-z').value, 5),
       penDownZ: num($('pen-down-z').value, 0),
       penMode: $('pen-mode').value,
@@ -101,7 +102,7 @@
       }
       var result = S.generateGcode(polylines, gcodeSettings);
       state.gcode = result.gcode;
-      state.display = polylines; // what the preview draws (placed, in fabric mode)
+      state.display = result.polylines || polylines; // plotted order (optimised), so the preview matches the G-code
       state.stats = result.stats;
       state.playhead = 1;
       state.playing = false;
@@ -109,6 +110,10 @@
       renderOutput();
       var msg = state.parsed.polylines.length + ' path(s) parsed from '
         + (state.fileName || 'SVG') + ' — ' + state.stats.lines + ' lines of G-code.';
+      if (state.stats.travelSaved > 1) {
+        msg += ' Path order optimised — saved about '
+          + (state.stats.travelSaved / 1000).toFixed(2) + ' m of pen-up travel.';
+      }
       if (state.placement) {
         msg += ' Placed on the shirt chest at '
           + Math.round(state.placement.width) + ' x '
