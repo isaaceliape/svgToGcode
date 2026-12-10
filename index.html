@@ -3,13 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SVG to G-code Plotter — GRBL Pen Plotter</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230f1115'/%3E%3Cpath d='M7 22 L16 7 L25 22 L20 15 L16 22 L12 15 Z' fill='%2322d3ee'/%3E%3C/svg%3E">
+<title>SVG to G-code Plotter · GRBL Pen Plotter</title>
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
 <header>
   <h1>SVG to G-code <span>Plotter</span></h1>
-  <p>Turn SVG artwork into GRBL G-code for your pen plotter. No build step, no upload — everything runs in your browser. Just want to drive the plotter? Use the <a href="controller.html" style="color:var(--accent);">standalone controller</a>.</p>
+  <p>Turn SVG artwork into GRBL G-code for your pen plotter. No build step, no upload: everything runs in your browser. Just want to drive the plotter? Use the <a href="controller.html" style="color:var(--accent);">standalone controller</a>.</p>
 </header>
 
 <main>
@@ -28,11 +29,11 @@
       <button data-example="hello">Hello</button>
     </div>
     <div class="field-row" style="margin-top:12px;">
-      <div class="field"><label for="text-input">Or type your own text</label><input id="text-input" type="text" value="Oliver" maxlength="60" placeholder="Any word — e.g. Oliver"></div>
+      <div class="field"><label for="text-input">Or type your own text</label><input id="text-input" type="text" value="Oliver" maxlength="60" placeholder="Any word, e.g. Oliver"></div>
       <div class="field"><label for="text-size">Text size (SVG units)</label><input id="text-size" type="number" value="40" min="5" max="200" step="1"></div>
     </div>
     <div class="btn-row"><button id="text-add" class="primary">✎ Add text</button></div>
-    <p class="fabric-note">Text uses a built-in single-line font made for plotting, so any word works — no need to convert it to paths first. Characters the font doesn't have are skipped and named in the status line.</p>
+    <p class="fabric-note">Text uses a built-in single-line font made for plotting, so any word works with no need to convert it to paths first. Characters the font doesn't have are skipped and named in the status line.</p>
 
     <h2 style="margin-top:20px;">2 · Work area &amp; scaling</h2>
     <div class="field-row">
@@ -69,13 +70,13 @@
         <div class="field"><label for="servo-up">Servo up (S value)</label><input id="servo-up" type="number" value="0" step="1"></div>
         <div class="field"><label for="servo-down">Servo down (S value)</label><input id="servo-down" type="number" value="90" step="1"></div>
       </div>
-      <p style="font-size:0.82rem; color:#9aa3b2; margin-top:0;">Check your plotter's servo range first — wrong values can push the pen into the bed.</p>
+      <p style="font-size:0.82rem; color:#9aa3b2; margin-top:0;">Check your plotter's servo range first: wrong values can push the pen into the bed.</p>
     </div>
     <div class="field-row">
       <div class="field"><label for="travel-feed">Travel feed (mm/min)</label><input id="travel-feed" type="number" value="3000" step="100"></div>
       <div class="field"><label for="draw-feed">Drawing feed (mm/min)</label><input id="draw-feed" type="number" value="1000" step="100"></div>
     </div>
-    <label class="check"><input type="checkbox" id="optimize-travel" checked> Optimise path order — draw each path from its nearest end, so the pen spends less time travelling with the pen up</label>
+    <label class="check"><input type="checkbox" id="optimize-travel" checked> Optimise path order: draw each path from its nearest end, so the pen spends less time travelling with the pen up</label>
 
     <div class="btn-row" style="margin-top:16px;">
       <button id="reset-settings">↺ Reset settings</button>
@@ -83,7 +84,7 @@
     </div>
 
     <h2 style="margin-top:20px;">4 · Fabric / T-shirt mode</h2>
-    <label class="check"><input type="checkbox" id="fabric-mode"> Fabric / T-shirt mode — plot on a shirt with a fabric marker</label>
+    <label class="check"><input type="checkbox" id="fabric-mode"> Fabric / T-shirt mode: plot on a shirt with a fabric marker</label>
     <div id="fabric-fields" style="display:none;">
       <div class="field">
         <label for="fabric-marker">Fabric marker</label>
@@ -126,9 +127,11 @@
         <div class="field"><label for="fabric-feed">Fabric drawing feed (mm/min)</label><input id="fabric-feed" type="number" value="600" step="50" min="50"></div>
       </div>
       <p class="fabric-note" id="marker-note"></p>
-      <p class="fabric-note"><strong>Pen-down:</strong> press the marker just enough to touch the fabric — too much pressure drags and bleeds. Test on a scrap of the same fabric first, and check the marker fits your plotter's pen holder (a 3D-printed adapter may help).</p>
-      <p class="fabric-note"><strong>Before plotting:</strong> prewash the shirt (no fabric softener) and let it dry flat. Home the plotter at the bottom-left corner of the shirt — the G-code origin is the shirt's bottom-left corner.</p>
-      <p class="fabric-note" style="color:#9aa3b2;">General guidance — always check your marker's own instructions; fabric markers vary.</p>
+      <ul class="fabric-checklist">
+        <li>Prewash the shirt (no softener) and dry it flat. Home at the shirt's bottom-left corner: that's the G-code origin.</li>
+        <li>Press the marker only hard enough to touch the fabric. Test on a scrap first; check it fits the pen holder.</li>
+        <li>Always check the marker's own instructions; fabric markers vary.</li>
+      </ul>
     </div>
   </section>
 
@@ -159,7 +162,7 @@
 
     <div class="panel" id="serial-panel" style="margin-top:16px;">
       <h2>5 · Connect to plotter (USB)</h2>
-      <p class="serial-note">Send the G-code above straight to your GRBL pen plotter over USB — no
+      <p class="serial-note">Send the G-code above straight to your GRBL pen plotter over USB, no
         separate sender app. Works in Chrome / Edge, served over
         <code>https://</code> or <code>http://localhost</code> (not from
         <code>file://</code>, and not in Firefox / Safari). Plug the plotter
@@ -170,7 +173,7 @@
       <grbl-machine-controls></grbl-machine-controls>
       <grbl-send-controls></grbl-send-controls>
       <gcode-progress></gcode-progress>
-      <serial-log placeholder="Serial log — connect to see your plotter's replies here."></serial-log>
+      <serial-log placeholder="Serial log. Connect to see your plotter's replies here."></serial-log>
     </div>
   </section>
 </main>

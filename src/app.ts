@@ -199,10 +199,10 @@ function rebuild(): void {
     // the values can't hurt the machine or the pen.
     const warnings: string[] = [];
     if ((settings.penUpZ ?? 5) <= (settings.penDownZ ?? 0)) {
-      warnings.push('pen-up Z must be above pen-down Z — as set, the pen never lifts off the paper');
+      warnings.push('pen-up Z must be above pen-down Z; as set, the pen never lifts off the paper');
     }
     if ((settings.travelFeed ?? 3000) > 20000 || (settings.drawFeed ?? 1000) > 20000) {
-      warnings.push('feeds above 20000 mm/min exceed most machines\' max rate — GRBL will error');
+      warnings.push('feeds above 20000 mm/min exceed most machines\' max rate; GRBL will error');
     }
     if (settings.fabricMode && settings.fabricDrawFeed > 3000) {
       warnings.push('fabric feed above 3000 mm/min will drag and bleed on fabric');
@@ -211,7 +211,7 @@ function rebuild(): void {
       const b = state.machine.bounds;
       const workW = settings.workWidth ?? 200, workH = settings.workHeight ?? 200;
       if (b.maxX > workW + 0.5 || b.maxY > workH + 0.5 || b.minX < -0.5 || b.minY < -0.5) {
-        warnings.push('with manual scale + offset, the drawing extends outside the work area — GRBL soft limits will stop it');
+        warnings.push('with manual scale + offset, the drawing extends outside the work area; GRBL soft limits will stop it');
       }
     }
     if (settings.fabricMode && polylines.length) {
@@ -243,9 +243,9 @@ function rebuild(): void {
     state.display = result.polylines || polylines; // plotted order (optimised), so the preview matches the G-code
     state.stats = result.stats;
     let msg = state.parsed.polylines.length + ' path(s) parsed from '
-      + (state.fileName || 'SVG') + ' — ' + state.stats.lines + ' lines of G-code.';
+      + (state.fileName || 'SVG') + ': ' + state.stats.lines + ' lines of G-code.';
     if (state.stats.travelSaved > 1) {
-      msg += ' Path order optimised — saved about '
+      msg += ' Path order optimised, saved about '
         + (state.stats.travelSaved / 1000).toFixed(2) + ' m of pen-up travel.';
     }
     if (state.placement) {
@@ -382,10 +382,10 @@ $('pen-mode').addEventListener('change', function (this: HTMLSelectElement) {
 
 // ------------------------------------------------------------ fabric mode
 const MARKER_NOTES: Record<string, string> = {
-  'Tulip fine-tip': 'Tulip fine-tip: no heat setting needed — let the ink dry for a day before wearing or washing. A good first choice on light cotton.',
-  'Tulip dual-tip': 'Tulip dual-tip (fine + brush): no heat setting needed — let dry for a day. The brush tip lays down more ink, so keep the feed slow.',
+  'Tulip fine-tip': 'Tulip fine-tip: no heat setting needed. Let the ink dry for a day before wearing or washing. A good first choice on light cotton.',
+  'Tulip dual-tip': 'Tulip dual-tip (fine + brush): no heat setting needed; let dry for a day. The brush tip lays down more ink, so keep the feed slow.',
   'ARTISTRO': 'ARTISTRO: let dry, then iron on the reverse to help set the ink for a more wash-resistant finish.',
-  'Edding': 'Edding textile marker: let dry, then iron to heat-set — check the pen\u2019s own instructions for time and temperature.'
+  'Edding': 'Edding textile marker: let dry, then iron to heat-set. Check the pen\u2019s own instructions for time and temperature.'
 };
 const SHIRT_SIZES: Record<string, { w: number; h: number }> = {
   S: { w: 460, h: 660 }, M: { w: 500, h: 690 },
@@ -430,7 +430,7 @@ $('download').addEventListener('click', () => {
 $('copy').addEventListener('click', () => {
   navigator.clipboard.writeText(state.gcode).then(
     () => { setStatus('G-code copied to clipboard.'); },
-    () => { setStatus('Copy failed — select the text manually.', true); });
+    () => { setStatus('Copy failed. Select the text manually.', true); });
 });
 
 // ------------------------------------------------------------ USB serial

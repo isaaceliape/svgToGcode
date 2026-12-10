@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Plotter Controller — GRBL over USB</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230f1115'/%3E%3Cpath d='M7 22 L16 7 L25 22 L20 15 L16 22 L12 15 Z' fill='%2322d3ee'/%3E%3C/svg%3E">
+<title>Plotter Controller · GRBL over USB</title>
 <link rel="stylesheet" href="styles.css">
 <style>
   /* controller-page specifics */
@@ -19,13 +20,13 @@
 
 <header>
   <h1>Plotter <span>Controller</span></h1>
-  <p>Drive your GRBL pen plotter straight over USB — jog it, home it, send G-code files. No sender app needed.</p>
+  <p>Drive your GRBL pen plotter straight over USB: jog it, home it, send G-code files. No sender app needed.</p>
 </header>
 
 <main>
   <section class="panel" aria-label="Connection and machine">
     <h2>Connection</h2>
-    <p class="serial-note">Uses the Web Serial API — works in Chrome / Edge over
+    <p class="serial-note">Uses the Web Serial API: works in Chrome / Edge over
       <code>https://</code> or <code>http://localhost</code> (not from
       <code>file://</code>, and not in Firefox / Safari). Plug the plotter in,
       click Connect, and pick the USB serial port in the browser picker.</p>
@@ -66,15 +67,15 @@
 
     <div class="panel" style="margin-top:16px;">
       <h2>Console</h2>
-      <p class="serial-note">Type any GRBL command and press Enter — e.g. <code>$$</code> for settings, <code>G0 X10 Y0</code> to move, <code>M3 S90</code> for a servo pen-down.</p>
+      <p class="serial-note">Type any GRBL command and press Enter, e.g. <code>$$</code> for settings, <code>G0 X10 Y0</code> to move, <code>M3 S90</code> for a servo pen-down.</p>
       <grbl-console></grbl-console>
-      <serial-log placeholder="Serial log — connect to see your plotter's replies here."></serial-log>
+      <serial-log placeholder="Serial log. Connect to see your plotter's replies here."></serial-log>
     </div>
   </section>
 </main>
 
 <footer>
-  <p><strong>Be careful:</strong> jogging into the travel limits stalls the machine; jogging the pen down into the bed snaps tips. Home the machine first so positions are meaningful. GRBL resets when the port opens — wait ~2 s after connecting before sending commands.</p>
+  <p><strong>Be careful:</strong> jogging into the travel limits stalls the machine; jogging the pen down into the bed snaps tips. Home the machine first so positions are meaningful. GRBL resets when the port opens, so wait ~2 s after connecting before sending commands.</p>
 </footer>
 
 <script type="module" src="dist/controller.js"></script>

@@ -114,12 +114,13 @@ export class GrblJogPadElement extends ReactiveElement {
       <div class="jog-row">
         <div class="field">
           <label>Distance (mm)</label>
-          <select class="jog-dist">
-            <option value="0.1">0.1</option>
-            <option value="1" selected>1</option>
-            <option value="10">10</option>
-            <option value="50">50</option>
-          </select>
+          <input class="jog-dist" type="number" value="1" min="0.01" step="0.1" list="jog-dist-presets">
+          <datalist id="jog-dist-presets">
+            <option value="0.1"></option>
+            <option value="1"></option>
+            <option value="10"></option>
+            <option value="50"></option>
+          </datalist>
         </div>
         <div class="field">
           <label>Feed (mm/min)</label>
@@ -157,7 +158,7 @@ export class GrblJogPadElement extends ReactiveElement {
       });
     });
     (this.querySelector('.jog-stop') as HTMLButtonElement).addEventListener('click', () => stopJog());
-    const dist = this.querySelector('.jog-dist') as HTMLSelectElement;
+    const dist = this.querySelector('.jog-dist') as HTMLInputElement;
     const feed = this.querySelector('.jog-feed') as HTMLInputElement;
     const push = () => setJog(parseFloat(dist.value) || 1, parseFloat(feed.value) || 3000);
     dist.addEventListener('change', push);
@@ -236,7 +237,7 @@ export class GrblMdiElement extends ReactiveElement {
     if (!this.mdi.length) {
       const empty = document.createElement('span');
       empty.style.cssText = 'color:var(--muted); font-size:0.85rem;';
-      empty.textContent = 'No buttons yet — add one below.';
+      empty.textContent = 'No buttons yet. Add one below.';
       this.list.appendChild(empty);
     }
     this.mdi.forEach((b, i) => {
@@ -245,6 +246,15 @@ export class GrblMdiElement extends ReactiveElement {
       btn.textContent = b.label;
       btn.title = b.cmd;
       btn.addEventListener('click', () => { sendRaw(b.cmd); });
+      const edit = document.createElement('button');
+      edit.textContent = '✎';
+      edit.className = 'mdi-edit';
+      edit.title = 'Edit button (loads it into the form below)';
+      edit.addEventListener('click', () => {
+        (this.querySelector('.mdi-label') as HTMLInputElement).value = b.label;
+        (this.querySelector('.mdi-cmd') as HTMLInputElement).value = b.cmd;
+        (this.querySelector('.mdi-label') as HTMLInputElement).focus();
+      });
       const del = document.createElement('button');
       del.textContent = '✕';
       del.className = 'mdi-del';
@@ -255,6 +265,7 @@ export class GrblMdiElement extends ReactiveElement {
         this.renderMdi();
       });
       this.list.appendChild(btn);
+      this.list.appendChild(edit);
       this.list.appendChild(del);
     });
   }
@@ -424,7 +435,7 @@ export class GrblProbeElement extends ReactiveElement {
       const lift = num('.probe-lift', 5);
       // Physical-safety guards: never probe upward, never through the plate.
       if (travel >= 0) {
-        result.textContent = 'Probe travel must be negative — the probe moves down toward the plate.';
+        result.textContent = 'Probe travel must be negative: the probe moves down toward the plate.';
         result.classList.add('warning');
         return;
       }

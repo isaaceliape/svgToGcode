@@ -109,6 +109,7 @@
   --color-success:       var(--green-500);
   --color-info:          var(--blue-500);
   --color-focus:         var(--cyan-300);
+  --color-placeholder:   var(--gray-500);
 
   /* ---- 2. Semantic: canvas + code panels (the "plot surface") */
   --canvas-bg:    var(--base-950);
@@ -142,9 +143,6 @@
   --dot-idle:           var(--gray-400);
   --dot-ok:             var(--green-500);
   --dot-busy:           var(--amber-500);
-  --shadow-dot-glow:    0 0 6px;
-  --shadow-glow-ok:     var(--shadow-dot-glow) var(--dot-ok);
-  --shadow-glow-busy:   var(--shadow-dot-glow) var(--dot-busy);
 
   /* ---- Legacy aliases (used by older inline styles + tests) ---- */
   --bg:      var(--color-bg);
@@ -231,6 +229,7 @@ footer {
   color: var(--color-text-muted);
   font-size: var(--text-sm);
 }
+footer p { max-width: 75ch; }
 footer a { color: var(--color-accent); }
 
 /* ============================================================
@@ -422,13 +421,28 @@ canvas.preview {
   border-radius: var(--radius-full);
   background: var(--dot-idle);
 }
-.dot.on { background: var(--dot-ok); box-shadow: var(--shadow-glow-ok); }
-.dot.busy { background: var(--dot-busy); box-shadow: var(--shadow-glow-busy); }
+.dot.on { background: var(--dot-ok); }
+.dot.busy { background: var(--dot-busy); animation: dot-pulse 1s var(--ease-out) infinite; }
+@keyframes dot-pulse {
+  0%, 100% { filter: brightness(1); }
+  50% { filter: brightness(1.5); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dot.busy { animation: none; }
+}
+::placeholder { color: var(--color-placeholder); opacity: 1; }
 #status { color: var(--color-text-muted); font-size: var(--text-md); min-height: 1.2em; margin: 0 0 var(--space-2-5); }
 #status.error { color: var(--color-danger); }
 #status.warning { color: var(--color-warning); }
 grbl-probe .probe-result.warning { color: var(--color-warning); }
 .fabric-note { font-size: var(--text-sm); color: var(--color-text-muted); margin: 0 0 var(--space-2); }
+.fabric-checklist {
+  margin: 0 0 var(--space-2);
+  padding-left: var(--space-4);
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+.fabric-checklist li { margin-bottom: var(--space-1); }
 
 /* ============================================================
    Custom elements (light DOM; hosts need their own display)
@@ -481,7 +495,9 @@ grbl-dro .dro-info { margin: 0 0 var(--space-3); }
 grbl-jog-pad { display: block; }
 grbl-mdi, grbl-probe, grbl-console, grbl-shortcuts { display: block; }
 grbl-console .console-input { width: 100%; margin-bottom: var(--space-2); }
-.mdi-del { padding: 2px 7px; font-size: var(--text-xs); color: var(--color-danger); }
+.mdi-del, .mdi-edit { padding: 2px 7px; font-size: var(--text-xs); }
+.mdi-del { color: var(--color-danger); }
+.mdi-edit { color: var(--color-text-muted); }
 .key-row {
   display: flex;
   justify-content: space-between;

@@ -21,7 +21,7 @@ export class GrblConnectControlsElement extends ReactiveElement {
     if (this.built) return;
     this.built = true;
     this.innerHTML = `
-      <div class="field-row">
+      <div class="field-row connect-row">
         <div class="field">
           <label>Baud rate</label>
           <select class="baud">
@@ -37,7 +37,8 @@ export class GrblConnectControlsElement extends ReactiveElement {
             <button class="disconnect" disabled>Disconnect</button>
           </div>
         </div>
-      </div>`;
+      </div>
+      <p class="serial-note connect-hint" style="display:none;">Pick your plotter's USB port in the browser dialog. GRBL prints its greeting once the port opens.</p>`;
     (this.querySelector('.connect') as HTMLButtonElement).addEventListener('click', () => {
       const select = this.querySelector('.baud') as HTMLSelectElement;
       connect(parseInt(select.value, 10) || 115200);
@@ -49,13 +50,19 @@ export class GrblConnectControlsElement extends ReactiveElement {
 
   protected onState(s: AppState): void {
     const c = this.querySelector('.connect') as HTMLButtonElement | null;
-    const d = this.querySelector('.disconnect') as HTMLButtonElement | null;
-    const sel = this.querySelector('.baud') as HTMLSelectElement | null;
     if (!c) return;
+    const d = this.querySelector('.disconnect') as HTMLButtonElement;
+    const sel = this.querySelector('.baud') as HTMLSelectElement;
+    const row = this.querySelector('.connect-row') as HTMLElement;
+    const hint = this.querySelector('.connect-hint') as HTMLElement;
     const offline = s.connState === 'disconnected';
     c.disabled = !offline;
-    d!.disabled = offline;
-    sel!.disabled = !offline;
+    d.disabled = offline;
+    sel.disabled = !offline;
+    // Once connected, collapse to a compact status row; the picker
+    // controls are only relevant when disconnected.
+    row.style.display = s.connState === 'connected' ? 'none' : '';
+    hint.style.display = s.connState === 'connecting' ? '' : 'none';
   }
 }
 
@@ -73,7 +80,7 @@ export class GrblMachineControlsElement extends ReactiveElement {
         <button class="home">⌂ Home ($H)</button>
         <button class="unlock">Unlock ($X)</button>
         <button class="settings">Settings ($$)</button>
-        <button class="hold" title="Feed hold — pause motion now">⏸ Hold (!)</button>
+        <button class="hold" title="Feed hold: pause motion now">⏸ Hold (!)</button>
         <button class="resume" title="Cycle resume">▶ Resume (~)</button>
       </div>`;
     (this.querySelector('.home') as HTMLButtonElement).addEventListener('click', () => sendRaw('$H'));

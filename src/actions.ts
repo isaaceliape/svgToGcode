@@ -14,15 +14,15 @@ const GRBL_ERRORS: Record<string, string> = {
   '2': 'a numeric value has a bad format',
   '3': 'that $ system command is not recognized',
   '4': 'a negative value was sent where a positive one is required',
-  '5': 'homing is not enabled ($22) — enable homing or use soft limits',
+  '5': 'homing is not enabled ($22); enable homing or use soft limits',
   '6': 'a settings step-pulse time is below the 3 µs minimum',
   '7': 'the EEPROM read failed (settings restored to defaults)'
 };
 
 const GRBL_ALARMS: Record<string, string> = {
-  '1': 'hard limit triggered — jog clear of the limit switch, then Unlock ($X)',
-  '2': 'soft limit triggered — the target is outside the machine travel; jog back inside, then Unlock ($X)',
-  '3': 'the machine lost position (reset while in motion) — home ($H) before plotting',
+  '1': 'hard limit triggered; jog clear of the limit switch, then Unlock ($X)',
+  '2': 'soft limit triggered; the target is outside the machine travel. Jog back inside, then Unlock ($X)',
+  '3': 'the machine lost position (reset while in motion). Home ($H) before plotting',
   '4': 'probe failed: no contact within the travel distance',
   '5': 'probe failed: the probe contact opened before the move ended',
   '6': 'homing failed: reset while homing',
@@ -36,12 +36,12 @@ export function humanizeGrbl(line: string): string {
   let m = /\berror:(\d+)/i.exec(line);
   if (m) {
     const meaning = GRBL_ERRORS[m[1]] ?? 'see the GRBL docs for this error code';
-    return `GRBL ${line.trim()} — ${meaning}`;
+    return `GRBL ${line.trim()} · ${meaning}`;
   }
   m = /\bALARM:(\d+)/i.exec(line);
   if (m) {
-    const meaning = GRBL_ALARMS[m[1]] ?? 'the machine stopped for safety — home ($H) or Unlock ($X) to recover';
-    return `Machine alarm — ${meaning}`;
+    const meaning = GRBL_ALARMS[m[1]] ?? 'the machine stopped for safety. Home ($H) or Unlock ($X) to recover';
+    return `Machine alarm: ${meaning}`;
   }
   return line;
 }
@@ -99,7 +99,7 @@ function applyReport(line: string): void {
     const z = prb[1] ? (prb[1].split(',')[2] ?? prb[1]) : null;
     update({ probeMessage: success
       ? `Probe contact at Z ${z} mm (direction ${prb[2]}).`
-      : 'Probe failed — no contact before the target distance.' });
+      : 'Probe failed: no contact before the target distance.' });
   }
 }
 
@@ -117,7 +117,7 @@ export async function connect(baud: number): Promise<void> {
     return;
   }
   update({ connState: 'connecting' });
-  log('Opening the port picker — pick the USB serial port for your plotter.');
+  log('Opening the port picker: pick the USB serial port for your plotter.');
   try {
     const c = new PS.SerialPortConnection({
       onLog: (text) => { applyReport(text); log('← ' + text); },
@@ -127,7 +127,7 @@ export async function connect(baud: number): Promise<void> {
     await c.connect(baud);
     conn = c;
     update({ connState: 'connected', baud });
-    log(`Connected — ${baud} baud. Waiting for the GRBL greeting… (GRBL resets when the port opens.)`);
+    log(`Connected at ${baud} baud. Waiting for the GRBL greeting (the machine resets when the port opens).`);
     // Ask for a status report to fill the DRO.
     await writeRealtime('?\n');
   } catch (err) {
@@ -156,7 +156,7 @@ export async function disconnect(): Promise<void> {
 
 // ------------------------------------------------------- commands
 
-/** Write bytes without waiting for "ok" — real-time chars (?, !, ~, 0x85). */
+/** Write bytes without waiting for "ok": real-time chars (?, !, ~, 0x85). */
 export async function writeRealtime(data: string | Uint8Array): Promise<void> {
   if (!conn || !conn.streamer) { log('Not connected to a plotter.'); return; }
   try {
@@ -210,14 +210,14 @@ export async function streamJob(text?: string): Promise<void> {
   try {
     const res = await conn.stream(gcode);
     if (res.cancelled) {
-      log(`Stream cancelled after ${res.sent}/${res.total} lines. Pen is up at the end of the file — check the plotter before restarting.`);
+      log(`Stream cancelled after ${res.sent}/${res.total} lines. Pen is up at the end of the file; check the plotter before restarting.`);
     } else {
-      log(`Done — plot finished, ${res.sent} lines acknowledged by GRBL.`);
+      log(`Done: plot finished, ${res.sent} lines acknowledged by GRBL.`);
     }
   } catch (e) {
     const msg = humanizeGrbl((e as Error).message);
-    update({ alert: { level: 'error', text: msg + ' — check the plotter before sending again.' } });
-    log('Stream failed: ' + (e as Error).message + ' — check the plotter (alarm / error) before sending again.');
+    update({ alert: { level: 'error', text: msg + '. Check the plotter before sending again.' } });
+    log('Stream failed: ' + (e as Error).message + '. Check the plotter (alarm / error) before sending again.');
   }
   const progress = getState().progress;
   update({
@@ -233,7 +233,7 @@ export async function pauseStream(): Promise<void> {
   conn.pause();
   await writeRealtime('!');
   update({ paused: true });
-  log('Paused — the plotter finishes the current line, then waits. Resume to continue.');
+  log('Paused. The plotter finishes the current line, then waits. Resume to continue.');
 }
 
 export async function resumeStream(): Promise<void> {
@@ -293,10 +293,10 @@ export async function probe(travel: number, plate: number, feed: number, lift: n
       await conn.sendCommand(`G0 Z${lift}`);
       log(`Pen lifted to Z ${lift} mm.`);
     }
-    log('Done — Z zeroed at the plate top.');
+    log('Done: Z zeroed at the plate top.');
   } catch (e) {
     log('Probe failed: ' + (e as Error).message
-      + ' — "no contact" usually means the plate is farther than the travel you set.');
+      + '. "No contact" usually means the plate is farther than the travel you set.');
   } finally {
     update({ busy: false });
   }
