@@ -452,6 +452,37 @@ if (sendControls) {
   });
 }
 
+// ------------------------------------------------------------ collapsible setup rail
+
+const RAIL_STORE = 'app.setup-rail.v1';
+const mainGrid = document.getElementById('main-grid') as HTMLElement;
+const setupToggle = $('setup-toggle') as HTMLButtonElement;
+const setupPill = $('setup-pill') as HTMLButtonElement;
+
+function applySetupRail(collapsed: boolean): void {
+  mainGrid.classList.toggle('setup-collapsed', collapsed);
+  setupToggle.setAttribute('aria-expanded', String(!collapsed));
+  setupToggle.textContent = collapsed ? '\u2699 Plot setup' : '\u2715 Collapse setup';
+  setupPill.style.display = collapsed ? 'inline-block' : 'none';
+  localStorage.setItem(RAIL_STORE, collapsed ? 'collapsed' : 'open');
+  // The preview canvas needs a fresh fit at its new column width.
+  window.dispatchEvent(new Event('resize'));
+}
+
+let railCollapsed = false;
+try {
+  railCollapsed = localStorage.getItem(RAIL_STORE) === 'collapsed';
+} catch { /* first visit */ }
+setupToggle.addEventListener('click', () => {
+  railCollapsed = !railCollapsed;
+  applySetupRail(railCollapsed);
+});
+setupPill.addEventListener('click', () => {
+  railCollapsed = false;
+  applySetupRail(railCollapsed);
+});
+applySetupRail(railCollapsed);
+
 // Restore the last session's machine configuration, then start with the
 // star example so the page is never empty.
 applySettingVisibility();

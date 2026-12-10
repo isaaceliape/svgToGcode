@@ -13,8 +13,11 @@
   <p>Turn SVG artwork into GRBL G-code for your pen plotter. No build step, no upload: everything runs in your browser. Just want to drive the plotter? Use the <a href="controller.html" style="color:var(--accent);">standalone controller</a>.</p>
 </header>
 
-<main>
+<main id="main-grid">
   <section class="panel" aria-label="Settings">
+    <div class="setup-head">
+      <button id="setup-toggle" class="setup-toggle" aria-expanded="true" aria-controls="setup-panel">✕ Collapse setup</button>
+    </div>
     <h2>1 · Load an SVG</h2>
     <div class="dropzone" id="dropzone">
       <strong>Drag &amp; drop an SVG here</strong><br>
@@ -136,6 +139,9 @@
   </section>
 
   <section>
+    <div class="setup-pill-row">
+      <button id="setup-pill" class="setup-pill" aria-controls="setup-panel" style="display:none;">⚙ Plot setup</button>
+    </div>
     <div class="panel">
       <h2>Preview</h2>
       <preview-canvas id="preview-canvas"></preview-canvas>
