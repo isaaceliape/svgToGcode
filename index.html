@@ -130,16 +130,12 @@
   <section>
     <div class="panel">
       <h2>Preview</h2>
-      <div id="preview-wrap"><canvas id="preview"></canvas></div>
+      <preview-canvas id="preview-canvas"></preview-canvas>
       <div class="legend">
         <span><span class="swatch"></span>Pen down (drawing)</span>
         <span><span class="swatch travel"></span>Pen up (travel)</span>
         <span><span class="swatch area"></span>Work area</span>
         <span><span style="color:#f472b6;">●</span> Path start</span>
-      </div>
-      <div id="progress-row">
-        <button id="play" disabled>▶ Play through</button>
-        <input type="range" id="progress" min="0" max="100" value="100">
       </div>
       <div class="stats">
         <stat-card id="stat-paths" label="Paths">–</stat-card>

@@ -40,8 +40,6 @@ interface AppState {
   display: S.Polyline[] | null; // plotted order (optimised), for the preview
   gcode: string;
   stats: S.GcodeStats | null;
-  playhead: number;             // 0..1 fraction of draw segments shown
-  playing: boolean;
 }
 
 const state: AppState = {
@@ -52,14 +50,11 @@ const state: AppState = {
   placement: null,
   display: null,
   gcode: '',
-  stats: null,
-  playhead: 1,
-  playing: false
+  stats: null
 };
 
 const $ = (id: string): HTMLElement => document.getElementById(id) as HTMLElement;
-const canvas = $('preview') as HTMLCanvasElement;
-const ctx = canvas.getContext('2d') as CanvasRenderingContext2D;
+const preview = document.getElementById('preview-canvas') as import('./components/preview-canvas').PreviewCanvasElement;
 
 interface AllSettings extends S.MachineOpts, S.GcodeSettings {
   tolerance: number;
@@ -154,9 +149,20 @@ function rebuild(): void {
     state.gcode = result.gcode;
     state.display = result.polylines || polylines; // plotted order (optimised), so the preview matches the G-code
     state.stats = result.stats;
-    state.playhead = 1;
-    state.playing = false;
-    renderPreview();
+    preview.setSettings({
+      fabricMode: settings.fabricMode,
+      workWidth: settings.workWidth ?? 200,
+      workHeight: settings.workHeight ?? 200,
+      shirtWidth: settings.shirtWidth,
+      shirtHeight: settings.shirtHeight,
+      shirtColor: settings.shirtColor
+    });
+    preview.setData({
+      machine: state.machine,
+      display: state.display,
+      placement: state.placement,
+      estSeconds: state.stats.estSeconds
+    });
     renderOutput();
     let msg = state.parsed.polylines.length + ' path(s) parsed from '
       + (state.fileName || 'SVG') + ' — ' + state.stats.lines + ' lines of G-code.';
@@ -212,153 +218,6 @@ function formatTime(sec: number): string {
   sec = Math.max(0, Math.round(sec));
   const m = Math.floor(sec / 60), s = sec % 60;
   return m > 0 ? m + 'm ' + s + 's' : s + 's';
-}
-
-type Mapper = (v: number) => number;
-
-// T-shirt outline, in shirt-local mm (origin bottom-left, Y up).
-// u/v are fractions of the shirt width/height.
-function drawShirt(X: Mapper, Y: Mapper, _scale: number, settings: AllSettings): void {
-  const W = settings.shirtWidth, H = settings.shirtHeight;
-  const outline: [number, number][] = [
-    [0.18, 0], [0.82, 0], [0.82, 0.68], [1.00, 0.78],
-    [0.95, 0.92], [0.72, 0.86]
-  ];
-  ctx.beginPath();
-  outline.forEach((pt, i) => {
-    if (i === 0) ctx.moveTo(X(pt[0] * W), Y(pt[1] * H));
-    else ctx.lineTo(X(pt[0] * W), Y(pt[1] * H));
-  });
-  // Collar dip, then the left side mirrors the right.
-  ctx.quadraticCurveTo(X(0.50 * W), Y(0.78 * H), X(0.28 * W), Y(0.86 * H));
-  ctx.lineTo(X(0.05 * W), Y(0.92 * H));
-  ctx.lineTo(X(0.00 * W), Y(0.78 * H));
-  ctx.lineTo(X(0.18 * W), Y(0.68 * H));
-  ctx.closePath();
-  const light = settings.shirtColor !== 'dark';
-  ctx.fillStyle = light ? '#e5e7eb' : '#232833';
-  ctx.fill();
-  ctx.strokeStyle = light ? '#94a3b8' : '#64748b';
-  ctx.lineWidth = 1.5;
-  ctx.stroke();
-  ctx.fillStyle = light ? '#64748b' : '#9aa3b2';
-  ctx.font = '11px system-ui, sans-serif';
-  ctx.fillText('shirt ' + W + ' x ' + H + ' mm', X(0.18 * W) + 3, Y(0) - 5);
-}
-
-// ------------------------------------------------------------ preview canvas
-function renderPreview(): void {
-  const settings = readSettings();
-  const W = canvas.width, H = canvas.height;
-  ctx.clearRect(0, 0, W, H);
-  const pad = 24;
-  // Fabric mode: the preview space is the shirt, not the work area.
-  const spaceW = settings.fabricMode ? settings.shirtWidth : (settings.workWidth ?? 200);
-  const spaceH = settings.fabricMode ? settings.shirtHeight : (settings.workHeight ?? 200);
-  const scale = Math.min((W - pad * 2) / spaceW, (H - pad * 2) / spaceH);
-  const ox = (W - spaceW * scale) / 2;
-  const oy = (H - spaceH * scale) / 2;
-  const X: Mapper = (x) => ox + x * scale;
-  const Y: Mapper = (y) => oy + (spaceH - y) * scale; // machine Y up
-
-  if (settings.fabricMode) {
-    drawShirt(X, Y, scale, settings);
-    if (state.placement) {
-      // Dashed outline of the chest print area.
-      const pa = state.placement.printArea;
-      ctx.strokeStyle = '#f59e0b';
-      ctx.lineWidth = 1;
-      ctx.setLineDash([5, 4]);
-      ctx.strokeRect(X(pa.x), Y(pa.y + pa.height), pa.width * scale, pa.height * scale);
-      ctx.setLineDash([]);
-      ctx.fillStyle = '#f59e0b';
-      ctx.font = '11px system-ui, sans-serif';
-      ctx.fillText('print area ' + pa.width + ' x ' + pa.height + ' mm', X(pa.x) + 3, Y(pa.y + pa.height) - 5);
-    }
-  } else {
-    // Work area outline
-    ctx.strokeStyle = '#3b82f6';
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(X(0), Y(spaceH), spaceW * scale, spaceH * scale);
-    ctx.fillStyle = '#9aa3b2';
-    ctx.font = '11px system-ui, sans-serif';
-    ctx.fillText('0,0', X(0) + 3, Y(0) - 5);
-    ctx.fillText(spaceW + ' x ' + spaceH + ' mm', X(0) + 3, Y(spaceH) + 14);
-  }
-
-  if (!state.machine) return;
-  const pls = state.display || state.machine.polylines;
-  // Count total draw segments for the playhead.
-  let totalSegs = 0;
-  pls.forEach((pl) => { totalSegs += Math.max(0, pl.points.length - 1); });
-  const segsToShow = Math.floor(totalSegs * state.playhead);
-  let shown = 0;
-
-  // Travel moves (dashed grey) — full path, faint.
-  ctx.strokeStyle = '#64748b';
-  ctx.lineWidth = 1;
-  ctx.setLineDash([4, 4]);
-  let cur: S.Point = { x: 0, y: 0 };
-  pls.forEach((pl) => {
-    if (!pl.points.length) return;
-    ctx.beginPath();
-    ctx.moveTo(X(cur.x), Y(cur.y));
-    ctx.lineTo(X(pl.points[0].x), Y(pl.points[0].y));
-    ctx.stroke();
-    cur = pl.points[pl.points.length - 1];
-  });
-  ctx.setLineDash([]);
-
-  // Drawing moves (cyan), up to the playhead.
-  ctx.strokeStyle = '#22d3ee';
-  ctx.lineWidth = 1.8;
-  ctx.lineJoin = 'round';
-  ctx.lineCap = 'round';
-  pls.forEach((pl) => {
-    ctx.beginPath();
-    for (let i = 0; i < pl.points.length; i++) {
-      if (i > 0) {
-        if (shown >= segsToShow) break;
-        shown++;
-      }
-      const p = pl.points[i];
-      if (i === 0) ctx.moveTo(X(p.x), Y(p.y)); else ctx.lineTo(X(p.x), Y(p.y));
-    }
-    ctx.stroke();
-    // Start dot for each path.
-    if (pl.points.length) {
-      ctx.fillStyle = '#f472b6';
-      ctx.beginPath();
-      ctx.arc(X(pl.points[0].x), Y(pl.points[0].y), 2.5, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  });
-}
-
-// ------------------------------------------------------------ playback
-let rafId: number | null = null;
-function play(): void {
-  if (!state.stats) return;
-  stopPlay();
-  state.playing = true;
-  state.playhead = 0;
-  $('play').textContent = '⏸ Pause';
-  const start = performance.now();
-  const duration = Math.min(15000, Math.max(2000, state.stats.estSeconds * 1000 * 0.25));
-  function tick(now: number): void {
-    const t = (now - start) / duration;
-    state.playhead = Math.min(1, t);
-    ($('progress') as HTMLInputElement).value = String(Math.round(state.playhead * 100));
-    renderPreview();
-    if (t < 1 && state.playing && rafId !== null) rafId = requestAnimationFrame(tick);
-    else { state.playing = false; $('play').textContent = '▶ Play through'; }
-  }
-  rafId = requestAnimationFrame(tick);
-}
-function stopPlay(): void {
-  state.playing = false;
-  if (rafId !== null) cancelAnimationFrame(rafId);
-  $('play').textContent = '▶ Play through';
 }
 
 // ------------------------------------------------------------ events
@@ -476,16 +335,6 @@ $('copy').addEventListener('click', () => {
     () => { setStatus('Copy failed — select the text manually.', true); });
 });
 
-$('play').addEventListener('click', () => {
-  if (state.playing) { stopPlay(); state.playhead = 1; ($('progress') as HTMLInputElement).value = '100'; renderPreview(); }
-  else play();
-});
-$('progress').addEventListener('input', function (this: HTMLInputElement) {
-  stopPlay();
-  state.playhead = parseInt(this.value, 10) / 100;
-  renderPreview();
-});
-
 // ------------------------------------------------------------ USB serial
 // The serial chrome (connect, machine buttons, send controls, progress,
 // log) is rendered by the shared grbl-* components; this page only adds
@@ -505,15 +354,5 @@ if (sendControls) {
   });
 }
 
-// Resize canvas to its displayed size (keeps preview crisp).
-function fitCanvas(): void {
-  const rect = canvas.getBoundingClientRect();
-  canvas.width = Math.max(300, Math.round(rect.width * window.devicePixelRatio));
-  canvas.height = Math.round(canvas.width * 0.62);
-  renderPreview();
-}
-window.addEventListener('resize', fitCanvas);
-
 // Start with the star example so the page is never empty.
-fitCanvas();
 loadSvg(EXAMPLES.star, 'example: Star');

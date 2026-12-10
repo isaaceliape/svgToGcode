@@ -11,6 +11,7 @@ import {
   GrblDroElement, GrblJogPadElement, GrblMdiElement,
   GrblShortcutsElement, GrblProbeElement, GrblConsoleElement
 } from './controller';
+import { PreviewCanvasElement } from './preview-canvas';
 
 function define(tag: string, cls: CustomElementConstructor): void {
   if (!customElements.get(tag)) customElements.define(tag, cls);
@@ -30,3 +31,4 @@ define('grbl-mdi', GrblMdiElement);
 define('grbl-shortcuts', GrblShortcutsElement);
 define('grbl-probe', GrblProbeElement);
 define('grbl-console', GrblConsoleElement);
+define('preview-canvas', PreviewCanvasElement);
