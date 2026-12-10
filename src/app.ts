@@ -8,7 +8,7 @@ import * as S from './svg2gcode';
 import './components/index';
 import type { StatCardElement } from './components/primitives';
 import { getState } from './store';
-import { setJob, streamJob } from './actions';
+import { clearJob, setJob, streamJob } from './actions';
 
 const EXAMPLES: Record<string, string> = {
   star: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">'
@@ -75,6 +75,80 @@ function num(v: string, def: number): number {
   return isNaN(n) ? def : n;
 }
 
+// ------------------------------------------------------------ settings persistence
+// Machine configuration survives reloads: work area, feeds, pen heights,
+// fabric preferences all live in localStorage. Saved debounced on every
+// change; restored before the first plot; resettable.
+
+const SETTINGS_STORE = 'app.settings.v1';
+const SETTING_IDS = [
+  'work-w', 'work-h', 'scale-fit', 'scale', 'tolerance', 'offset-x', 'offset-y',
+  'flip-y', 'travel-feed', 'draw-feed', 'optimize-travel',
+  'pen-up-z', 'pen-down-z', 'pen-mode', 'servo-up', 'servo-down',
+  'fabric-mode', 'fabric-marker', 'shirt-color', 'shirt-size',
+  'shirt-w', 'shirt-h', 'print-w', 'print-h', 'top-offset', 'fabric-feed'
+];
+
+const settingDefaults = new Map<string, string>();
+for (const id of SETTING_IDS) {
+  const el = $(id) as HTMLInputElement | HTMLSelectElement;
+  settingDefaults.set(id, (el as HTMLInputElement).type === 'checkbox' ? String((el as HTMLInputElement).checked) : el.value);
+}
+
+let saveTimer: ReturnType<typeof setTimeout> | undefined;
+function schedulePersist(): void {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(persistSettings, 300);
+}
+
+function persistSettings(): void {
+  const saved: Record<string, string> = {};
+  for (const id of SETTING_IDS) {
+    const el = $(id) as HTMLInputElement | HTMLSelectElement;
+    saved[id] = (el as HTMLInputElement).type === 'checkbox' ? String((el as HTMLInputElement).checked) : el.value;
+  }
+  localStorage.setItem(SETTINGS_STORE, JSON.stringify(saved));
+}
+
+function applySettingVisibility(): void {
+  const penMode = ($('pen-mode') as HTMLSelectElement).value;
+  $('servo-fields').style.display = penMode === 'servo' ? '' : 'none';
+  $('z-fields').style.display = penMode === 'servo' ? 'none' : '';
+  const fabricOn = ($('fabric-mode') as HTMLInputElement).checked;
+  $('fabric-fields').style.display = fabricOn ? '' : 'none';
+  if (fabricOn) updateMarkerNote();
+}
+
+function restoreSettings(): boolean {
+  try {
+    const saved = JSON.parse(localStorage.getItem(SETTINGS_STORE) || '{}');
+    let restored = 0;
+    for (const id of SETTING_IDS) {
+      if (typeof saved[id] !== 'string') continue;
+      const el = $(id) as HTMLInputElement | HTMLSelectElement;
+      if ((el as HTMLInputElement).type === 'checkbox') (el as HTMLInputElement).checked = saved[id] === 'true';
+      else el.value = saved[id];
+      restored++;
+    }
+    return restored > 0;
+  } catch {
+    return false;
+  }
+}
+
+function resetSettings(): void {
+  localStorage.removeItem(SETTINGS_STORE);
+  for (const [id, value] of settingDefaults) {
+    const el = $(id) as HTMLInputElement | HTMLSelectElement;
+    if ((el as HTMLInputElement).type === 'checkbox') (el as HTMLInputElement).checked = value === 'true';
+    else el.value = value;
+  }
+  applySettingVisibility();
+  rebuild();
+}
+
+$('reset-settings').addEventListener('click', resetSettings);
+
 function readSettings(): AllSettings {
   const penMode = ($('pen-mode') as HTMLSelectElement).value === 'servo' ? 'servo' as const : 'z' as const;
   return {
@@ -106,10 +180,10 @@ function readSettings(): AllSettings {
   };
 }
 
-function setStatus(msg: string, isError?: boolean): void {
+function setStatus(msg: string, isError?: boolean, cls?: string): void {
   const el = $('status');
   el.textContent = msg || '';
-  el.className = isError ? 'error' : '';
+  el.className = isError ? 'error' : (cls || '');
 }
 
 function rebuild(): void {
@@ -121,6 +195,25 @@ function rebuild(): void {
     state.placement = null;
     let polylines = state.machine.polylines;
     let gcodeSettings: S.GcodeSettings = settings;
+    // Physical-safety guards: warn (amber) and hold the job back until
+    // the values can't hurt the machine or the pen.
+    const warnings: string[] = [];
+    if ((settings.penUpZ ?? 5) <= (settings.penDownZ ?? 0)) {
+      warnings.push('pen-up Z must be above pen-down Z — as set, the pen never lifts off the paper');
+    }
+    if ((settings.travelFeed ?? 3000) > 20000 || (settings.drawFeed ?? 1000) > 20000) {
+      warnings.push('feeds above 20000 mm/min exceed most machines\' max rate — GRBL will error');
+    }
+    if (settings.fabricMode && settings.fabricDrawFeed > 3000) {
+      warnings.push('fabric feed above 3000 mm/min will drag and bleed on fabric');
+    }
+    if (!settings.fabricMode && !settings.scaleToFit && state.machine.bounds) {
+      const b = state.machine.bounds;
+      const workW = settings.workWidth ?? 200, workH = settings.workHeight ?? 200;
+      if (b.maxX > workW + 0.5 || b.maxY > workH + 0.5 || b.minX < -0.5 || b.minY < -0.5) {
+        warnings.push('with manual scale + offset, the drawing extends outside the work area — GRBL soft limits will stop it');
+      }
+    }
     if (settings.fabricMode && polylines.length) {
       // Place the design on the shirt chest, then generate G-code in
       // shirt coordinates (origin = bottom-left corner of the shirt).
@@ -149,21 +242,6 @@ function rebuild(): void {
     state.gcode = result.gcode;
     state.display = result.polylines || polylines; // plotted order (optimised), so the preview matches the G-code
     state.stats = result.stats;
-    preview.setSettings({
-      fabricMode: settings.fabricMode,
-      workWidth: settings.workWidth ?? 200,
-      workHeight: settings.workHeight ?? 200,
-      shirtWidth: settings.shirtWidth,
-      shirtHeight: settings.shirtHeight,
-      shirtColor: settings.shirtColor
-    });
-    preview.setData({
-      machine: state.machine,
-      display: state.display,
-      placement: state.placement,
-      estSeconds: state.stats.estSeconds
-    });
-    renderOutput();
     let msg = state.parsed.polylines.length + ' path(s) parsed from '
       + (state.fileName || 'SVG') + ' — ' + state.stats.lines + ' lines of G-code.';
     if (state.stats.travelSaved > 1) {
@@ -179,10 +257,32 @@ function rebuild(): void {
       msg += ' Skipped characters the built-in font doesn\'t have: '
         + state.parsed.textSkipped.join(' ');
     }
+    if (warnings.length) {
+      // Amber warning: the drawing still previews, but sending is blocked.
+      setStatus('⚠ ' + warnings.join(' · '), false, 'warning');
+      clearJob();
+      return;
+    }
+    setJob(state.fileName || 'drawing', state.gcode);
     setStatus(msg);
   } catch (err) {
     setStatus('Could not parse that SVG: ' + (err as Error).message, true);
   }
+  preview.setSettings({
+      fabricMode: settings.fabricMode,
+      workWidth: settings.workWidth ?? 200,
+      workHeight: settings.workHeight ?? 200,
+      shirtWidth: settings.shirtWidth,
+      shirtHeight: settings.shirtHeight,
+      shirtColor: settings.shirtColor
+    });
+    preview.setData({
+      machine: state.machine,
+      display: state.display,
+      placement: state.placement,
+      estSeconds: state.stats?.estSeconds ?? 0
+    });
+    renderOutput();
 }
 
 function machineBounds(polylines: S.Polyline[]): S.DesignBounds {
@@ -272,13 +372,12 @@ $('text-add').addEventListener('click', () => {
 });
 
 document.querySelectorAll('input, select').forEach((el) => {
-  el.addEventListener('input', rebuild);
-  el.addEventListener('change', rebuild);
+  el.addEventListener('input', () => { rebuild(); schedulePersist(); });
+  el.addEventListener('change', () => { rebuild(); schedulePersist(); });
 });
 
 $('pen-mode').addEventListener('change', function (this: HTMLSelectElement) {
-  $('servo-fields').style.display = this.value === 'servo' ? '' : 'none';
-  $('z-fields').style.display = this.value === 'servo' ? 'none' : '';
+  applySettingVisibility();
 });
 
 // ------------------------------------------------------------ fabric mode
@@ -298,8 +397,7 @@ function updateMarkerNote(): void {
 }
 
 $('fabric-mode').addEventListener('change', function (this: HTMLInputElement) {
-  $('fabric-fields').style.display = this.checked ? '' : 'none';
-  if (this.checked) updateMarkerNote();
+  applySettingVisibility();
   rebuild();
 });
 
@@ -354,5 +452,8 @@ if (sendControls) {
   });
 }
 
-// Start with the star example so the page is never empty.
+// Restore the last session's machine configuration, then start with the
+// star example so the page is never empty.
+applySettingVisibility();
+if (restoreSettings()) applySettingVisibility();
 loadSvg(EXAMPLES.star, 'example: Star');
