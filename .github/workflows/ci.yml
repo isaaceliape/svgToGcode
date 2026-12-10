@@ -33,6 +33,18 @@ jobs:
       - name: Test
         run: bun test
 
+      - name: Bundle size check
+        run: |
+          MAX=200000
+          for f in dist/app.js dist/controller.js; do
+            SIZE=$(wc -c < "$f")
+            echo "$f: $SIZE bytes"
+            if [ "$SIZE" -gt "$MAX" ]; then
+              echo "::error::$f is $SIZE bytes (limit ${MAX}) — check for accidental dependency bloat"
+              exit 1
+            fi
+          done
+
       # Stage the deployable site: pages + bundled JS + static assets.
       # Relative paths in the HTML make this work under the /<repo>/ subpath.
       - name: Stage site

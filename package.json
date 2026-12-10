@@ -12,7 +12,9 @@
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
+    "@happy-dom/global-registrator": "^21.0.4",
     "@types/bun": "^1.2.0",
+    "happy-dom": "^21.0.4",
     "typescript": "^5.7.0"
   }
 }

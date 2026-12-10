@@ -213,8 +213,11 @@ SVG coordinates.
 | `styles.css` | Shared styling |
 | `src/svg2gcode.ts` | The core: SVG parsing, curve flattening, G-code generation (pure functions, no DOM) |
 | `src/serial.ts` | USB / Web Serial: GRBL line-by-line streaming with ok/error handling (streamer is unit-testable headless) |
-| `src/app.ts` | Main page UI: file loading, settings, canvas preview, playback, USB send |
-| `src/controller.ts` | Controller page UI: jog pad, DRO, console, file streaming |
+| `src/store.ts` | Tiny typed pub/sub store shared by the UI components |
+| `src/actions.ts` | Page behaviors on top of the store: connection, commands, streaming, jog, probe |
+| `src/components/` | Custom elements: serial chrome, controller widgets, preview canvas |
+| `src/app.ts` | Main page glue: SVG loading, settings, G-code job setup |
+| `src/controller.ts` | Controller page entry (all UI lives in components) |
 | `server.ts` | Tiny `Bun.serve` dev server |
 | `dist/` | Bun build output (plain JS bundles the pages load) |
 | `examples/` | Star, Spiral, House and Hello sample SVGs |
@@ -223,9 +226,16 @@ SVG coordinates.
 ## Tests & typecheck
 
 ```sh
-bun test          # 42 tests
+bun test          # 56 tests (pure logic + DOM components via happy-dom)
 tsc --noEmit      # via `bun run typecheck`
 ```
+
+The UI is built from standards-based custom elements (see
+`docs/web-components-plan.md`): a tiny typed store feeds light-DOM
+elements (`<serial-log>`, `<status-dot>`, `<grbl-dro>`,
+`<grbl-jog-pad>`, `<grbl-mdi>`, `<grbl-shortcuts>`, `<grbl-probe>`,
+`<grbl-console>`, `<preview-canvas>`, …) with zero runtime
+dependencies. CI also fails the build if a bundle exceeds 200 KB.
 
 Covers the parser, G-code generator and serial streamer
 (paths, curves, arcs, shapes, transforms, scaling, Z and servo pen
