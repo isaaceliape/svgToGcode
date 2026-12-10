@@ -54,8 +54,8 @@ jobs:
           path: site/
 
   deploy-pages:
-    # Publish to GitHub Pages on pushes to main only (not PRs).
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # Publish on push-to-main and manual dispatch; PRs skip deployment.
+    if: github.event_name != 'pull_request'
     needs: build-test
     runs-on: ubuntu-latest
     permissions:
