@@ -127,6 +127,10 @@
           + Math.round(state.placement.width) + ' x '
           + Math.round(state.placement.height) + ' mm.';
       }
+      if (state.parsed.textSkipped && state.parsed.textSkipped.length) {
+        msg += ' Skipped characters the built-in font doesn\'t have: '
+          + state.parsed.textSkipped.join(' ');
+      }
       setStatus(msg);
     } catch (err) {
       setStatus('Could not parse that SVG: ' + err.message, true);
@@ -345,6 +349,19 @@
     btn.addEventListener('click', function () {
       loadSvg(EXAMPLES[btn.getAttribute('data-example')], 'example: ' + btn.textContent);
     });
+  });
+
+  // Type-your-own-text: builds a small SVG with a real <text> element and
+  // loads it through the same parser as a dropped file, so the built-in
+  // single-line font turns it into plottable strokes.
+  $('text-add').addEventListener('click', function () {
+    var text = ($('text-input').value || '').trim();
+    if (!text) { setStatus('Type a word first, then Add text.', true); return; }
+    var size = num($('text-size').value, 40);
+    var esc = text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    loadSvg('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 100">'
+      + '<text x="10" y="65" font-size="' + size + '">' + esc + '</text></svg>',
+      'text: ' + text);
   });
 
   document.querySelectorAll('input, select').forEach(function (el) {

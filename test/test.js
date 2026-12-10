@@ -171,16 +171,93 @@ check('shapes: rect corners + closed, polygon closed, polyline open', () => {
   assert.ok(!S.shapeToSubpaths('polyline', { points: '0,0 10,0 10,10' }, 0.5)[0].closed);
 });
 
-check('parseSvg: viewBox offset is honoured, <text> is ignored', () => {
+check('parseSvg: viewBox offset is honoured, <text> now plots with the built-in font', () => {
   const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="10 20 100 100">'
-    + '<text x="50" y="50">Hello</text>'
-    + '<rect x="10" y="20" width="10" height="10"/></svg>';
+    + '<rect x="10" y="20" width="10" height="10"/>'
+    + '<text x="50" y="50">Hello</text></svg>';
   const parsed = S.parseSvg(svg, 0.5);
-  assert.strictEqual(parsed.polylines.length, 1, 'text should not become a polyline');
+  // 1 rect + Hello in the stroke font: H(3) + e(2) + l(1) + l(1) + o(1) = 8.
+  assert.strictEqual(parsed.polylines.length, 9, 'expected 9 polylines, got ' + parsed.polylines.length);
+  assert.deepStrictEqual(parsed.textSkipped, []);
   assert.deepStrictEqual(parsed.viewBox, { x: 10, y: 20, width: 100, height: 100 });
   const m = S.toMachineCoords(parsed, { workWidth: 200, workHeight: 200, scaleToFit: true, flipY: true });
   assert.ok(Math.abs(m.scale - 2) < 0.01);
   assert.deepStrictEqual(m.polylines[0].points[0], { x: 0, y: 200 });
+});
+
+check('text: "Hi" at font-size 20 — strokes land at the right place and size', () => {
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">'
+    + '<text x="10" y="30" font-size="20">Hi</text></svg>';
+  const parsed = S.parseSvg(svg, 0.5);
+  // H(3 strokes) + i(2 strokes: stem + dot) = 5 polylines.
+  assert.strictEqual(parsed.polylines.length, 5, 'expected 5 polylines, got ' + parsed.polylines.length);
+  var xs = [], ys = [];
+  parsed.polylines.forEach(function (pl) {
+    pl.points.forEach(function (p) { xs.push(p.x); ys.push(p.y); });
+  });
+  // Cap height 20: H spans y 10..30 (baseline 30), x from 10.
+  assert.ok(Math.abs(Math.min(...xs) - 10) < 0.01, 'text should start at x=10, got ' + Math.min(...xs));
+  assert.ok(Math.abs(Math.min(...ys) - 10) < 0.01, 'cap top should be y=10, got ' + Math.min(...ys));
+  assert.ok(Math.abs(Math.max(...ys) - 30) < 0.01, 'baseline should be y=30, got ' + Math.max(...ys));
+  // H advance 6 units + i advance 3.5 units, at scale 2 = 19 of advance;
+  // the ink itself ends at the i stem (1.75 units in): 22 + 3.5 = 25.5.
+  assert.ok(Math.abs(Math.max(...xs) - 25.5) < 0.01, 'text ink should end at x=25.5, got ' + Math.max(...xs));
+});
+
+check('text: font-size doubles the letter size', () => {
+  const small = S.textToSubpaths([{ text: 'A' }], { x: 0, y: 20, fontSize: 10 });
+  const big = S.textToSubpaths([{ text: 'A' }], { x: 0, y: 20, fontSize: 20 });
+  assert.strictEqual(small.polylines.length, 2);
+  assert.strictEqual(big.polylines.length, 2);
+  var wSmall = Math.max(...small.polylines.flatMap(function (pl) { return pl.points.map(function (p) { return p.x; }); }));
+  var wBig = Math.max(...big.polylines.flatMap(function (pl) { return pl.points.map(function (p) { return p.x; }); }));
+  assert.ok(Math.abs(wSmall - 5) < 0.01, 'font-size 10: A should be 5 wide, got ' + wSmall);
+  assert.ok(Math.abs(wBig - 10) < 0.01, 'font-size 20: A should be 10 wide, got ' + wBig);
+});
+
+check('text: lowercase descender drops below the baseline, anchor middle centres', () => {
+  const g = S.textToSubpaths([{ text: 'g' }], { x: 0, y: 20, fontSize: 10 });
+  var ys = g.polylines.flatMap(function (pl) { return pl.points.map(function (p) { return p.y; }); });
+  assert.ok(Math.max(...ys) > 20, 'g descender should go below the baseline, max y=' + Math.max(...ys));
+  assert.ok(Math.abs(Math.max(...ys) - 23) < 0.01, 'descender should reach y=23, got ' + Math.max(...ys));
+  const centred = S.textToSubpaths([{ text: 'I' }], { x: 50, y: 20, fontSize: 10, anchor: 'middle' });
+  var xs = centred.polylines.flatMap(function (pl) { return pl.points.map(function (p) { return p.x; }); });
+  // I is 4 units wide, so middle anchoring starts the advance at 48;
+  // the ink runs 0.5..3.5 units in, i.e. 48.5..51.5.
+  assert.ok(Math.abs(Math.min(...xs) - 48.5) < 0.01, 'middle-anchored I ink should start at x=48.5, got ' + Math.min(...xs));
+  assert.ok(Math.abs(Math.max(...xs) - 51.5) < 0.01, 'middle-anchored I ink should end at x=51.5, got ' + Math.max(...xs));
+  const right = S.textToSubpaths([{ text: 'I' }], { x: 50, y: 20, fontSize: 10, anchor: 'end' });
+  var rx = right.polylines.flatMap(function (pl) { return pl.points.map(function (p) { return p.x; }); });
+  assert.ok(Math.abs(Math.max(...rx) - 49.5) < 0.01, 'end-anchored I ink should end at x=49.5, got ' + Math.max(...rx));
+});
+
+check('text: tspan with its own x starts a new chunk, unknown chars are skipped and reported', () => {
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100">'
+    + '<text x="10" y="30" font-size="10">A<tspan x="100" y="30">B</tspan></text></svg>';
+  const parsed = S.parseSvg(svg, 0.5);
+  // A(2 strokes) + B(3 strokes) = 5, with B starting at x=100.
+  assert.strictEqual(parsed.polylines.length, 5, 'expected 5 polylines, got ' + parsed.polylines.length);
+  var xs = parsed.polylines.flatMap(function (pl) { return pl.points.map(function (p) { return p.x; }); });
+  assert.ok(Math.max(...xs) > 100, 'B should start near x=100');
+  const weird = S.parseSvg('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">'
+    + '<text x="10" y="30" font-size="10">A\u20acB</text></svg>', 0.5);
+  assert.strictEqual(weird.polylines.length, 5, 'A and B should still plot (2+3 strokes)');
+  assert.deepStrictEqual(weird.textSkipped, ['\u20ac'], 'unsupported char should be reported');
+  assert.deepStrictEqual(S.textToSubpaths([{ text: '' }], { x: 0, y: 0 }).polylines, []);
+});
+
+check('text: "Oliver 6" plots end to end and generates G-code', () => {
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 100">'
+    + '<text x="10" y="65" font-size="40">Oliver 6</text></svg>';
+  const parsed = S.parseSvg(svg, 0.5);
+  // O(1) + l(1) + i(2) + v(1) + e(2) + r(2) + space(0) + 6(1) = 10 strokes.
+  assert.strictEqual(parsed.polylines.length, 10, 'expected 10 strokes, got ' + parsed.polylines.length);
+  assert.deepStrictEqual(parsed.textSkipped, []);
+  const m = S.toMachineCoords(parsed, { workWidth: 200, workHeight: 200, scaleToFit: true, flipY: true });
+  const res = S.generateGcode(m.polylines, {});
+  assert.ok(res.gcode.includes('M2'));
+  assert.strictEqual(res.stats.penLifts, parsed.polylines.length, 'one lift per stroke');
+  assert.ok(res.stats.drawLength > 0);
 });
 
 check('toMachineCoords: flipY off, manual scale + offset, empty input', () => {

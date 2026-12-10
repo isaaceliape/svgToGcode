@@ -23,10 +23,12 @@ python3 -m http.server 8000
 
 1. **Load an SVG** — drag & drop a file, choose one, or try the built-in
    Star / Spiral / House / Hello examples. Hello is the most complex one:
-   the word HELLO drawn as stroked paths (the app plots outlines only, so
-   real `<text>` elements still need converting to paths first), with a
-   curved flourish underneath — 12 paths, and a good demo of the path
-   order optimiser.
+   the word HELLO drawn as stroked paths, with a curved flourish
+   underneath — 12 paths, and a good demo of the path order optimiser.
+   You can also type any word in the box under the examples: real
+   `<text>` elements now plot too, using a built-in single-line font
+   made for plotters (A–Z, a–z, 0–9 and common punctuation; `x`, `y`,
+   `font-size`, `text-anchor`, `letter-spacing` and `<tspan>` are honoured).
 2. **Set the work area** — width/height in mm for your plotter bed. "Scale to
    fit" scales the drawing to fill the area while keeping its aspect ratio.
 3. **Check the preview** — cyan lines are pen-down drawing, dashed grey
@@ -157,8 +159,11 @@ SVG coordinates.
 
 ## Not yet supported
 
-- `<text>` elements — convert text to paths in Inkscape/Illustrator first.
 - Fills, stroke widths, colours, gradients — a pen plotter draws outlines.
+- `<text>` niceties: `dx`/`dy` lists, `textPath`, per-glyph rotation, and
+  characters outside the built-in font (they are skipped and named in
+  the status line). The font is single-line by design — it is not the
+  SVG's named `font-family`.
 - Clipping paths, masks, and very complex nested transforms.
 - Multi-colour / pen-change jobs (one continuous single-pen plot per file).
 - SVG files that rely on CSS classes for geometry (inline `d`/`points`/

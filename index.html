@@ -27,6 +27,12 @@
       <button data-example="house">House</button>
       <button data-example="hello">Hello</button>
     </div>
+    <div class="field-row" style="margin-top:12px;">
+      <div class="field"><label for="text-input">Or type your own text</label><input id="text-input" type="text" value="Oliver" maxlength="60" placeholder="Any word — e.g. Oliver"></div>
+      <div class="field"><label for="text-size">Text size (SVG units)</label><input id="text-size" type="number" value="40" min="5" max="200" step="1"></div>
+    </div>
+    <div class="btn-row"><button id="text-add" class="primary">✎ Add text</button></div>
+    <p class="fabric-note">Text uses a built-in single-line font made for plotting, so any word works — no need to convert it to paths first. Characters the font doesn't have are skipped and named in the status line.</p>
 
     <h2 style="margin-top:20px;">2 · Work area &amp; scaling</h2>
     <div class="field-row">

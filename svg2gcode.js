@@ -6,10 +6,10 @@
  * unit-tested.
  *
  * Supported SVG: <path> (M L H V C S Q T A Z, absolute + relative),
- * <line>, <polyline>, <polygon>, <rect>, <circle>, <ellipse>.
+ * <line>, <polyline>, <polygon>, <rect>, <circle>, <ellipse>, and
+ * <text> (see the stroke-font section below).
  * Basic transforms (translate / scale / rotate / matrix) on elements and
  * groups are applied. Fills are ignored — only outlines are plotted.
- * <text> is NOT supported (convert text to paths in Inkscape/Illustrator).
  */
 
 (function (root, factory) {
@@ -369,6 +369,206 @@
     return subs.filter(function (s) { return s.points.length >= 2; });
   }
 
+  // ------------------------------------------------------- <text> stroke font
+  //
+  // Real <text> elements are supported with a built-in single-line stroke
+  // font — the right kind for a pen plotter, since every letter is drawn
+  // as one or more open strokes with no fills and no outlines to trace
+  // twice. It is deliberately NOT the SVG's named font-family: a plotter
+  // cannot use installed fonts, and converting a TrueType font to paths
+  // needs font files the browser does not have.
+  //
+  // Glyph grid: x 0..5, y 0..10 (y down), cap height 10, baseline y=10,
+  // lowercase x-height y 4..10, descenders to y=13. Each entry is
+  // [advance width in units, "stroke|stroke", ...] where a stroke is
+  // space-separated "x,y" points. font-size = cap height in SVG units.
+  // Supported: A-Z, a-z, 0-9, space and . , ! ? ' " - _ : ; ( ) / & + = * % @ # $.
+  // Anything else is skipped (and reported in parseSvg's textSkipped).
+  // Not supported: dx/dy lists, textPath, per-glyph rotation, vertical text.
+
+  var STROKE_FONT = {
+    'A': [6, '0,10 2.5,0 5,10|1.4,6.3 3.6,6.3'],
+    'B': [6, '0,0 0,10|0,0 4,0 5,2 4,4 0,4|0,4 4,4 5,6 4,8 3,10 0,10'],
+    'C': [6, '5,2 4,0 1,0 0,2 0,8 1,10 4,10 5,8'],
+    'D': [6, '0,0 0,10|0,0 3,0 5,2 5,8 3,10 0,10'],
+    'E': [6, '5,0 0,0 0,10 5,10|0,5 4,5'],
+    'F': [6, '0,10 0,0 5,0|0,5 4,5'],
+    'G': [6, '5,2 4,0 1,0 0,2 0,8 1,10 4,10 5,8 5,5 3,5'],
+    'H': [6, '0,0 0,10|5,0 5,10|0,5 5,5'],
+    'I': [4, '2,0 2,10|0.5,0 3.5,0|0.5,10 3.5,10'],
+    'J': [6, '1,0 4,0|3,0 3,8 2,10 0.5,9'],
+    'K': [6, '0,0 0,10|5,0 0,5 5,10'],
+    'L': [6, '0,0 0,10 5,10'],
+    'M': [7.5, '0,10 0,0 3,6 6,0 6,10'],
+    'N': [6, '0,10 0,0 5,10 5,0'],
+    'O': [6, '2.5,0 5,2 5,8 2.5,10 0,8 0,2 2.5,0'],
+    'P': [6, '0,10 0,0|0,0 4,0 5,2 4,4 0,4'],
+    'Q': [6, '2.5,0 5,2 5,8 2.5,10 0,8 0,2 2.5,0|3.5,7 5,10'],
+    'R': [6, '0,10 0,0|0,0 4,0 5,2 4,4 0,4|2.5,5 5,10'],
+    'S': [6, '5,2 4,0 1,0 0,2 0,4 1,5 4,5 5,6 5,8 4,10 1,10 0,8'],
+    'T': [6, '0,0 5,0|2.5,0 2.5,10'],
+    'U': [6, '0,0 0,8 1,10 4,10 5,8 5,0'],
+    'V': [6, '0,0 2.5,10 5,0'],
+    'W': [7.5, '0,0 1.5,10 3,4 4.5,10 6,0'],
+    'X': [6, '0,0 5,10|5,0 0,10'],
+    'Y': [6, '0,0 2.5,5 5,0|2.5,5 2.5,10'],
+    'Z': [6, '0,0 5,0 0,10 5,10'],
+    'a': [6, '1,4 0,5 0,9 1,10 4,10 5,9 5,5 4,4 1,4|5,4 5,10'],
+    'b': [6, '0,0 0,10|0,6 1,4 4,4 5,6 5,8 4,10 1,10 0,8'],
+    'c': [6, '5,6 4,4 1,4 0,6 0,8 1,10 4,10 5,8'],
+    'd': [6, '5,0 5,10|5,6 4,4 1,4 0,6 0,8 1,10 4,10 5,8'],
+    'e': [6, '5,5 4,4 1,4 0,6 0,8 1,10 4,10 5,8|0,7 4,7'],
+    'f': [4, '3.5,2 2.5,0 1.5,0 1.5,10|0,6 3.5,6'],
+    'g': [6, '5,4 4,4 1,4 0,6 0,8 1,10 4,10 5,8|5,8 5,11 4,13 2,13 1,12'],
+    'h': [6, '0,0 0,10|0,6 1,4 4,4 5,6 5,10'],
+    'i': [3.5, '1.75,4 1.75,10|1.75,1 1.75,2'],
+    'j': [3.5, '2,4 2,11 1,13 0,12|2,1 2,2'],
+    'k': [6, '0,0 0,10|4.5,4 0.5,7 5,10'],
+    'l': [3.5, '1.75,0 1.75,10'],
+    'm': [7.5, '0,10 0,4 1,4 2.5,5 2.5,10|2.5,5 3.5,4 5,4 6,5 6,10'],
+    'n': [6, '0,10 0,4 1,4 4,4 5,6 5,10'],
+    'o': [6, '2.5,4 5,6 5,8 2.5,10 0,8 0,6 2.5,4'],
+    'p': [6, '0,4 0,13|0,6 1,4 4,4 5,6 5,8 4,10 1,10 0,8'],
+    'q': [6, '5,4 5,13|5,6 4,4 1,4 0,6 0,8 1,10 4,10 5,8'],
+    'r': [6, '0,10 0,4|0,6 1,4 3,4 4,5'],
+    's': [6, '5,5 4,4 1,4 0,5.5 0,6.5 1,7.5 4,7.5 5,8.5 5,9 4,10 1,10 0,9'],
+    't': [4, '2,3 2.5,4 2.5,10|0.5,6.5 3.5,6.5|2.5,10 3.5,10'],
+    'u': [6, '0,4 0,8 1,10 4,10 5,8 5,4|5,4 5,10'],
+    'v': [6, '0,4 2.5,10 5,4'],
+    'w': [7.5, '0,4 1.5,10 3,6 4.5,10 6,4'],
+    'x': [6, '0,4 5,10|5,4 0,10'],
+    'y': [6, '0,4 2.5,10 5,4|2.5,10 2,13 0,12'],
+    'z': [6, '0,4 5,4 0,10 5,10'],
+    '0': [6, '2.5,0 5,2 5,8 2.5,10 0,8 0,2 2.5,0'],
+    '1': [4, '1,2 2.5,0 2.5,10|0.5,10 4,10'],
+    '2': [6, '0,2 1,0 4,0 5,2 5,4 0,10 5,10'],
+    '3': [6, '0,2 1,0 4,0 5,2 3,5 5,6 5,8 4,10 1,10 0,8'],
+    '4': [6, '4,0 0,7 5,7|4,0 4,10'],
+    '5': [6, '5,0 0,0 0,5 4,5 5,6 5,8 4,10 0,10'],
+    '6': [6, '5,2 4,0 1,0 0,2 0,8 1,10 4,10 5,8 5,6 3,5 1,5'],
+    '7': [6, '0,0 5,0 2,10'],
+    '8': [6, '1,0 4,0 5,2 4,4.5 1,4.5 0,2 1,0|1,5 4,5 5,6.5 4,9 3,10 1,10 0,8 1,5.5'],
+    '9': [6, '5,8 4,10 1,10 0,8 0,2 1,0 4,0 5,2 5,5 4,6 1,6'],
+    ' ': [4, ''],
+    '.': [3.5, '2,9 3,10'],
+    ',': [3.5, '2,9 3,10|2.5,10 2,12'],
+    '!': [3.5, '1.75,0 1.75,7|1.75,9 1.75,10'],
+    '?': [6, '1,2 2,0 4,0 5,2 4,4 2,5 2,7|2,9 2,10'],
+    "'": [3.5, '1.75,0 1.75,4'],
+    '"': [5, '1.5,0 1.5,3|3.5,0 3.5,3'],
+    '-': [6, '0.5,6.5 4.5,6.5'],
+    '_': [6, '0,12 5,12'],
+    ':': [3.5, '1.75,4 1.75,5|1.75,9 1.75,10'],
+    ';': [3.5, '1.75,4 1.75,5|1.75,9 1.75,10 1,12'],
+    '(': [4, '3.5,0 1.5,2 1.5,8 3.5,10'],
+    ')': [4, '0.5,0 2.5,2 2.5,8 0.5,10'],
+    '/': [6, '1,10 4,0'],
+    '&': [6, '4,0 2,0 1,2 2,4 4,4 5,6 4,10 1,10 0,8 3,6'],
+    '+': [6, '2.5,4 2.5,10|0,7 5,7'],
+    '=': [6, '0,4 5,4|0,7 5,7'],
+    '*': [6, '2.5,3 2.5,9|0,4.5 5,7.5|5,4.5 0,7.5'],
+    '%': [7.5, '1,0 2,0 2,2 1,2 1,0|4,10 5,10 5,8 4,8 4,10|1,10 6,0'],
+    '@': [6.5, '4,2 5,4 5,8 4,10 1,10 0,8 0,4 1,2 3,2 4,4 4,7 3,8 2,8 2,6'],
+    '#': [7.5, '2,0 2,10|5,0 5,10|0,3.5 7,3.5|0,6.5 7,6.5'],
+    '$': [6, '5,2 4,0 1,0 0,2 0,4 1,5 4,5 5,6 5,8 4,10 1,10 0,8|2.5,-1 2.5,11']
+  };
+
+  var GLYPH_CACHE = {};
+
+  function glyphStrokes(ch) {
+    if (GLYPH_CACHE[ch]) return GLYPH_CACHE[ch];
+    var entry = STROKE_FONT[ch];
+    if (!entry) return null;
+    var strokes = [];
+    if (entry[1]) {
+      entry[1].split('|').forEach(function (stroke) {
+        var pts = stroke.trim().split(/\s+/).map(function (pair) {
+          var xy = pair.split(',');
+          return { x: parseFloat(xy[0]), y: parseFloat(xy[1]) };
+        }).filter(function (p) { return isFinite(p.x) && isFinite(p.y); });
+        if (pts.length >= 2) strokes.push(pts);
+      });
+    }
+    var glyph = { advance: entry[0], strokes: strokes };
+    GLYPH_CACHE[ch] = glyph;
+    return glyph;
+  }
+
+  function glyphAdvance(ch) {
+    var g = glyphStrokes(ch);
+    return g ? g.advance : 6; // unknown chars still take a space of room
+  }
+
+  /**
+   * Convert text runs to subpaths in raw SVG units (y down, baseline at y).
+   * runs: [{ text, x?, y?, fontSize? }] — x/y/fontSize on a run override
+   *   the defaults (used for <tspan x="..">); runs without x/y continue
+   *   from where the previous run ended.
+   * defaults: { x, y, fontSize (default 16), anchor ('start'|'middle'|'end'),
+   *   letterSpacing (default 0) }.
+   * Returns { polylines: [{points, closed:false}], skipped: [chars] }.
+   * A run's width is measured first, so text-anchor applies per run.
+   */
+  function textToSubpaths(runs, defaults) {
+    var d = defaults || {};
+    var baseX = (d.x !== undefined) ? d.x : 0;
+    var baseY = (d.y !== undefined) ? d.y : 0;
+    var baseSize = d.fontSize || 16;
+    var anchor = d.anchor || 'start';
+    var letterSpacing = d.letterSpacing || 0;
+    var polylines = [];
+    var skipped = [];
+    var cursorX = baseX, cursorY = baseY;
+
+    (runs || []).forEach(function (run, runIdx) {
+      var text = run.text || '';
+      if (!text) return;
+      var fontSize = run.fontSize || baseSize;
+      var scale = fontSize / 10; // font-size = cap height in SVG units
+      var chars = text.split('');
+      var width = 0;
+      chars.forEach(function (ch, i) {
+        width += glyphAdvance(ch) * scale;
+        if (i < chars.length - 1) width += letterSpacing;
+      });
+      var hasOwnX = run.x !== undefined && run.x !== null;
+      if (hasOwnX) cursorX = run.x;
+      if (run.y !== undefined && run.y !== null) cursorY = run.y;
+      // Anchor applies to the first run, and to any run positioned by x.
+      if (runIdx === 0 || hasOwnX) {
+        if (anchor === 'middle') cursorX -= width / 2;
+        else if (anchor === 'end') cursorX -= width;
+      }
+      chars.forEach(function (ch, i) {
+        var g = glyphStrokes(ch);
+        if (!g) { skipped.push(ch); }
+        else {
+          g.strokes.forEach(function (stroke) {
+            polylines.push({
+              points: dedupe(stroke.map(function (p) {
+                return { x: cursorX + p.x * scale, y: cursorY + (p.y - 10) * scale };
+              })),
+              closed: false
+            });
+          });
+        }
+        cursorX += glyphAdvance(ch) * scale;
+        if (i < chars.length - 1) cursorX += letterSpacing;
+      });
+    });
+
+    return {
+      polylines: polylines.filter(function (s) { return s.points.length >= 2; }),
+      skipped: skipped
+    };
+  }
+
+  function decodeEntities(s) {
+    return (s || '')
+      .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+      .replace(/&quot;/g, '"').replace(/&apos;/g, "'");
+  }
+
   // ------------------------------------------------------- SVG document parsing
 
   function parseAttrs(attrStr) {
@@ -404,7 +604,51 @@
         });
       });
     }
-    return { polylines: polylines, width: width, height: height, viewBox: vb };
+    // <text>: runs are the element's own text plus any <tspan> children.
+    var textSkipped = [];
+    var tre = /<text\b([^>]*)>([\s\S]*?)<\/text>/gi, tm;
+    while ((tm = tre.exec(svgText)) !== null) {
+      var tAttrs = parseAttrs(tm[1]);
+      var matT = parseTransform(tAttrs.transform);
+      var runs = textRunsFromInner(tm[2], tAttrs);
+      var res = textToSubpaths(runs, {
+        x: num(tAttrs, 'x', 0), y: num(tAttrs, 'y', 0),
+        fontSize: num(tAttrs, 'font-size', 16),
+        anchor: tAttrs['text-anchor'] || 'start',
+        letterSpacing: num(tAttrs, 'letter-spacing', 0)
+      });
+      res.skipped.forEach(function (c) { if (textSkipped.indexOf(c) < 0) textSkipped.push(c); });
+      res.polylines.forEach(function (s) {
+        polylines.push({
+          points: dedupe(s.points.map(function (p) { return applyMatrix(matT, p); })),
+          closed: false
+        });
+      });
+    }
+    return { polylines: polylines, width: width, height: height, viewBox: vb, textSkipped: textSkipped };
+  }
+
+  // Split a <text> element's inner markup into runs: plain text between
+  // tags, plus each <tspan> (which may carry its own x/y/font-size).
+  function textRunsFromInner(inner, parentAttrs) {
+    var runs = [];
+    var re = /<tspan\b([^>]*)>([\s\S]*?)<\/tspan>|([^<]+)/gi, m;
+    while ((m = re.exec(inner)) !== null) {
+      if (m[3] !== undefined) {
+        var plain = decodeEntities(m[3]).replace(/<[^>]*>/g, '');
+        if (plain) runs.push({ text: plain });
+      } else {
+        var a = parseAttrs(m[1]);
+        var text = decodeEntities(m[2]).replace(/<[^>]*>/g, '');
+        if (text) runs.push({
+          text: text,
+          x: (a.x !== undefined) ? parseFloat(a.x) : undefined,
+          y: (a.y !== undefined) ? parseFloat(a.y) : undefined,
+          fontSize: (a['font-size'] !== undefined) ? parseFloat(a['font-size']) : undefined
+        });
+      }
+    }
+    return runs;
   }
 
   function parseSvgDom(svgText, tol) {
@@ -418,6 +662,7 @@
     var width = parseFloat(svgEl.getAttribute('width')) || (vb ? vb.width : 0);
     var height = parseFloat(svgEl.getAttribute('height')) || (vb ? vb.height : 0);
     var polylines = [];
+    var textSkipped = [];
     var SHAPES = { path: 1, line: 1, polyline: 1, polygon: 1, rect: 1, circle: 1, ellipse: 1 };
 
     function walk(node, mat) {
@@ -428,6 +673,40 @@
         var tag = (el.tagName || '').toLowerCase();
         var m2 = multiply(mat, parseTransform(el.getAttribute('transform')));
         if (tag === 'g' || tag === 'svg' || tag === 'defs') { walk(el, m2); continue; }
+        if (tag === 'text') {
+          var runs = [];
+          var kids = el.childNodes;
+          for (var k = 0; k < kids.length; k++) {
+            var kid = kids[k];
+            if (kid.nodeType === 3) {
+              if (kid.nodeValue) runs.push({ text: kid.nodeValue });
+            } else if (kid.nodeType === 1 && (kid.tagName || '').toLowerCase() === 'tspan') {
+              var tx = kid.getAttribute('x'), ty = kid.getAttribute('y'),
+                tfs = kid.getAttribute('font-size');
+              runs.push({
+                text: kid.textContent || '',
+                x: (tx !== null) ? parseFloat(tx) : undefined,
+                y: (ty !== null) ? parseFloat(ty) : undefined,
+                fontSize: (tfs !== null) ? parseFloat(tfs) : undefined
+              });
+            }
+          }
+          var res = textToSubpaths(runs, {
+            x: parseFloat(el.getAttribute('x')) || 0,
+            y: parseFloat(el.getAttribute('y')) || 0,
+            fontSize: parseFloat(el.getAttribute('font-size')) || 16,
+            anchor: el.getAttribute('text-anchor') || 'start',
+            letterSpacing: parseFloat(el.getAttribute('letter-spacing')) || 0
+          });
+          res.skipped.forEach(function (c) { if (textSkipped.indexOf(c) < 0) textSkipped.push(c); });
+          res.polylines.forEach(function (s) {
+            polylines.push({
+              points: dedupe(s.points.map(function (p) { return applyMatrix(m2, p); })),
+              closed: false
+            });
+          });
+          continue;
+        }
         if (!SHAPES[tag]) continue;
         var attrs = {};
         for (var j = 0; j < el.attributes.length; j++) {
@@ -443,7 +722,7 @@
       }
     }
     walk(svgEl, parseTransform(svgEl.getAttribute('transform')));
-    return { polylines: polylines, width: width, height: height, viewBox: vb };
+    return { polylines: polylines, width: width, height: height, viewBox: vb, textSkipped: textSkipped };
   }
 
   /**
@@ -759,6 +1038,7 @@
     parsePathData: parsePathData,
     parseSvg: parseSvg,
     shapeToSubpaths: shapeToSubpaths,
+    textToSubpaths: textToSubpaths,
     toMachineCoords: toMachineCoords,
     generateGcode: generateGcode,
     optimizePaths: optimizePaths,
