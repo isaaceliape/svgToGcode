@@ -18,6 +18,7 @@ function checkAsync(name, fn) { asyncChecks.push([name, fn]); }
 const starSvg = fs.readFileSync(path.join(__dirname, '..', 'examples', 'star.svg'), 'utf8');
 const spiralSvg = fs.readFileSync(path.join(__dirname, '..', 'examples', 'spiral.svg'), 'utf8');
 const houseSvg = fs.readFileSync(path.join(__dirname, '..', 'examples', 'house.svg'), 'utf8');
+const helloSvg = fs.readFileSync(path.join(__dirname, '..', 'examples', 'hello.svg'), 'utf8');
 
 check('path: absolute + relative lines, H/V, Z', () => {
   const subs = S.parsePathData('M0 0 L10 0 h10 v10 l-5 5 Z', 0.5);
@@ -286,6 +287,22 @@ check('optimizePaths: nearest path goes first, empty input is fine', () => {
   assert.deepStrictEqual(S.optimizePaths([], { x: 0, y: 0 }), []);
   assert.deepStrictEqual(S.optimizePaths([{ points: [{ x: 0, y: 0 }], closed: false }], { x: 0, y: 0 }), [],
     'single-point paths are dropped');
+});
+
+check('hello example: wordmark parses to 12 paths, scales and plots', () => {
+  const parsed = S.parseSvg(helloSvg, 0.5);
+  // H (3 subpaths) + E (4) + L + L + O (ellipse) + flourish curve + diamond = 12.
+  assert.strictEqual(parsed.polylines.length, 12, 'expected 12 polylines, got ' + parsed.polylines.length);
+  const m = S.toMachineCoords(parsed, { workWidth: 200, workHeight: 200, scaleToFit: true, flipY: true });
+  assert.ok(Math.abs(m.scale - 2 / 3) < 0.01, 'scale should be 200/300, got ' + m.scale);
+  const opt = S.generateGcode(m.polylines, {});
+  const raw = S.generateGcode(m.polylines, { optimizeTravel: false });
+  assert.strictEqual(opt.stats.penLifts, 12, 'one lift per path');
+  assert.ok(opt.stats.drawLength > 0);
+  assert.ok(opt.stats.travelLength < raw.stats.travelLength,
+    'optimiser should cut travel on the wordmark: ' + opt.stats.travelLength + ' vs ' + raw.stats.travelLength);
+  assert.ok(opt.stats.travelSaved > 0);
+  assert.ok(opt.gcode.includes('M2'));
 });
 
 check('servo pen mode: custom servo values in M3/M5', () => {

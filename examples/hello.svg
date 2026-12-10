@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 100">
+  <!-- HELLO as stroked paths. The app plots outlines only, so the letters
+       are drawn as paths here — <text> elements are not supported. -->
+  <path d="M20 20 V80 M50 20 V80 M20 50 H50" fill="none"/>
+  <path d="M80 20 H120 M80 20 V80 M80 50 H110 M80 80 H120" fill="none"/>
+  <path d="M140 20 V80 H180" fill="none"/>
+  <path d="M200 20 V80 H240" fill="none"/>
+  <ellipse cx="270" cy="50" rx="18" ry="30" fill="none"/>
+  <path d="M15 90 C60 100 120 84 170 92 S260 96 290 88" fill="none"/>
+  <path d="M160 6 L166 12 L160 18 L154 12 Z" fill="none"/>
+</svg>

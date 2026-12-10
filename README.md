@@ -22,7 +22,11 @@ python3 -m http.server 8000
 ## How to use
 
 1. **Load an SVG** — drag & drop a file, choose one, or try the built-in
-   Star / Spiral / House examples.
+   Star / Spiral / House / Hello examples. Hello is the most complex one:
+   the word HELLO drawn as stroked paths (the app plots outlines only, so
+   real `<text>` elements still need converting to paths first), with a
+   curved flourish underneath — 12 paths, and a good demo of the path
+   order optimiser.
 2. **Set the work area** — width/height in mm for your plotter bed. "Scale to
    fit" scales the drawing to fill the area while keeping its aspect ratio.
 3. **Check the preview** — cyan lines are pen-down drawing, dashed grey
@@ -178,10 +182,11 @@ SVG coordinates.
 node test/test.js
 ```
 
-Runs 36 checks against the parser, G-code generator and serial streamer
+Runs 37 checks against the parser, G-code generator and serial streamer
 (paths, curves, arcs, shapes, transforms, scaling, Z and servo pen
 modes, empty input, plus number formatting, viewBox offsets,
 flip-Y/manual scaling, custom feeds and home position, pen-lift
-counting, path-order optimisation, and G-code line preparation,
-ok/error handling and cancel), plus the fabric mode checks (fabric feed
-override and header comment, and shirt-placement scaling/centring).
+counting, path-order optimisation, the Hello wordmark example, and
+G-code line preparation, ok/error handling and cancel), plus the fabric
+mode checks (fabric feed override and header comment, and
+shirt-placement scaling/centring).

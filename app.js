@@ -13,7 +13,15 @@
       + '<rect x="25" y="45" width="70" height="45"/>'
       + '<polygon points="20,48 60,15 100,48"/>'
       + '<rect x="52" y="62" width="16" height="28"/>'
-      + '<circle cx="82" cy="62" r="7"/></svg>'
+      + '<circle cx="82" cy="62" r="7"/></svg>',
+    hello: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 100">'
+      + '<path d="M20 20 V80 M50 20 V80 M20 50 H50" fill="none"/>'
+      + '<path d="M80 20 H120 M80 20 V80 M80 50 H110 M80 80 H120" fill="none"/>'
+      + '<path d="M140 20 V80 H180" fill="none"/>'
+      + '<path d="M200 20 V80 H240" fill="none"/>'
+      + '<ellipse cx="270" cy="50" rx="18" ry="30" fill="none"/>'
+      + '<path d="M15 90 C60 100 120 84 170 92 S260 96 290 88" fill="none"/>'
+      + '<path d="M160 6 L166 12 L160 18 L154 12 Z" fill="none"/></svg>'
   };
 
   var state = {
