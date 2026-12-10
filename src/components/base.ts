@@ -10,7 +10,9 @@ export abstract class ReactiveElement extends HTMLElement {
   connectedCallback(): void {
     if (!this._unsub) {
       this._unsub = subscribe((s) => this.onState(s));
-      this.onState(getState());
+      // Initial render after the subclass finished building its DOM
+      // (microtask runs once connectedCallback returns).
+      queueMicrotask(() => this.onState(getState()));
     }
   }
 

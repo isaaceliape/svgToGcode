@@ -194,12 +194,12 @@ function renderOutput(): void {
   $('gcode').textContent = state.gcode || '; Load an SVG to generate G-code.';
   const st = state.stats;
   if (!st) return;
-  const stat = (id: string): HTMLElement => $(id);
-  stat('stat-paths').textContent = String(st.paths);
-  stat('stat-lines').textContent = String(st.lines);
-  stat('stat-draw').textContent = (st.drawLength / 1000).toFixed(2) + ' m';
-  stat('stat-travel').textContent = (st.travelLength / 1000).toFixed(2) + ' m';
-  stat('stat-time').textContent = formatTime(st.estSeconds);
+  const stat = (id: string): StatCardElement => $(id) as unknown as StatCardElement;
+  stat('stat-paths').value = String(st.paths);
+  stat('stat-lines').value = String(st.lines);
+  stat('stat-draw').value = (st.drawLength / 1000).toFixed(2) + ' m';
+  stat('stat-travel').value = (st.travelLength / 1000).toFixed(2) + ' m';
+  stat('stat-time').value = formatTime(st.estSeconds);
   ($('download') as HTMLButtonElement).disabled = false;
   $('download').textContent = readSettings().fabricMode
     ? '⬇ Download fabric .gcode' : '⬇ Download .gcode';

@@ -7,6 +7,10 @@ import {
   GrblConnectControlsElement, GrblMachineControlsElement,
   GrblSendControlsElement, GrblFilePickerElement
 } from './serial';
+import {
+  GrblDroElement, GrblJogPadElement, GrblMdiElement,
+  GrblShortcutsElement, GrblProbeElement, GrblConsoleElement
+} from './controller';
 
 function define(tag: string, cls: CustomElementConstructor): void {
   if (!customElements.get(tag)) customElements.define(tag, cls);
@@ -20,3 +24,9 @@ define('grbl-connect-controls', GrblConnectControlsElement);
 define('grbl-machine-controls', GrblMachineControlsElement);
 define('grbl-send-controls', GrblSendControlsElement);
 define('grbl-file-picker', GrblFilePickerElement);
+define('grbl-dro', GrblDroElement);
+define('grbl-jog-pad', GrblJogPadElement);
+define('grbl-mdi', GrblMdiElement);
+define('grbl-shortcuts', GrblShortcutsElement);
+define('grbl-probe', GrblProbeElement);
+define('grbl-console', GrblConsoleElement);

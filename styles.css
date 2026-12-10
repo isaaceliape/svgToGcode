@@ -126,10 +126,55 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 .dot.busy { background: #f59e0b; box-shadow: 0 0 6px #f59e0b; }
 /* ---- custom elements (light DOM; hosts need their own display) ---- */
 serial-log { display: block; }
+stat-card {
+  display: block;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+stat-card b { display: block; font-size: 1.05rem; }
+stat-card span { font-size: 0.78rem; color: var(--muted); }
+grbl-dro stat-card b { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; color: var(--accent); }
 status-dot { display: flex; align-items: center; gap: 8px; font-size: 0.9rem; margin: 0 0 12px; }
 gcode-progress { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; }
 gcode-progress > progress { flex: 1; height: 10px; accent-color: var(--accent); min-width: 0; }
 gcode-progress > span { font-size: 0.85rem; color: var(--muted); min-width: 36px; text-align: right; }
+grbl-dro { display: block; }
+grbl-dro .dro { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
+grbl-dro .dro-info { margin: 0 0 12px; }
+grbl-jog-pad { display: block; }
+grbl-mdi, grbl-probe, grbl-console, grbl-shortcuts { display: block; }
+grbl-console .console-input { width: 100%; margin-bottom: 8px; }
+.mdi-del { padding: 2px 7px; font-size: 0.75rem; color: #f87171; }
+.key-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.9rem;
+}
+.key-row:last-child { border-bottom: none; }
+.key-row button {
+  min-width: 96px;
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 0.85rem;
+}
+.key-row button.capturing { border-color: var(--accent); color: var(--accent); }
+.jog-row { display: flex; gap: 8px; align-items: end; flex-wrap: wrap; margin-bottom: 12px; }
+.jog-row .field { margin-bottom: 0; flex: 1; min-width: 110px; }
+.jogpad {
+  display: grid;
+  grid-template-columns: repeat(3, 64px);
+  gap: 6px;
+  justify-content: center;
+  margin-bottom: 12px;
+}
+.jogpad button { height: 44px; font-size: 1.05rem; padding: 0; }
+.jogpad .spacer { visibility: hidden; }
+.zpad { display: flex; gap: 6px; justify-content: center; }
+.zpad button { width: 64px; height: 44px; font-size: 1.05rem; padding: 0; }
 .serial-log {
   width: 100%;
   min-height: 110px;

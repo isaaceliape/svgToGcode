@@ -7,62 +7,8 @@
 <link rel="stylesheet" href="styles.css">
 <style>
   /* controller-page specifics */
-  .dro {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 8px;
-    margin-bottom: 12px;
-  }
-  .dro .stat b { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; color: var(--accent); }
-  #machine-state { color: var(--accent-2); font-weight: 600; }
-  .jogpad {
-    display: grid;
-    grid-template-columns: repeat(3, 64px);
-    gap: 6px;
-    justify-content: center;
-    margin-bottom: 12px;
-  }
-  .jogpad button { height: 44px; font-size: 1.05rem; padding: 0; }
-  .jogpad .spacer { visibility: hidden; }
-  .jog-row { display: flex; gap: 8px; align-items: end; flex-wrap: wrap; margin-bottom: 12px; }
-  .jog-row .field { margin-bottom: 0; flex: 1; min-width: 110px; }
-  .zpad { display: flex; gap: 6px; justify-content: center; }
-  .zpad button { width: 64px; height: 44px; font-size: 1.05rem; padding: 0; }
-  #console-input { width: 100%; margin-bottom: 8px; }
   serial-log { min-height: 180px; }
   serial-log .serial-log { max-height: 300px; }
-  #log {
-    width: 100%;
-    min-height: 180px;
-    max-height: 300px;
-    overflow: auto;
-    background: #0b0d12;
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    padding: 12px;
-    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-    font-size: 0.8rem;
-    white-space: pre-wrap;
-    word-break: break-word;
-    margin: 0;
-    color: #c9d4e3;
-  }
-  .mdi-del { padding: 2px 7px; font-size: 0.75rem; color: #f87171; }
-  .key-row {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding: 5px 0;
-    border-bottom: 1px solid var(--border);
-    font-size: 0.9rem;
-  }
-  .key-row:last-child { border-bottom: none; }
-  .key-row button {
-    min-width: 96px;
-    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-    font-size: 0.85rem;
-  }
-  .key-row button.capturing { border-color: var(--accent); color: var(--accent); }
   nav.topnav { max-width: 1200px; margin: 0 auto; padding: 12px 24px 0; font-size: 0.9rem; }
   nav.topnav a { color: var(--accent); text-decoration: none; }
   nav.topnav a:hover { text-decoration: underline; }
@@ -109,38 +55,7 @@
     </div>
 
     <h2 style="margin-top:20px;">Position (WPos, mm)</h2>
-    <div class="dro">
-      <div class="stat"><b id="pos-0">–</b><span>X</span></div>
-      <div class="stat"><b id="pos-1">–</b><span>Y</span></div>
-      <div class="stat"><b id="pos-2">–</b><span>Z</span></div>
-      <div class="stat" style="display:none;"><b id="pos-3">–</b><span>A</span></div>
-      <div class="stat" style="display:none;"><b id="pos-4">–</b><span>B</span></div>
-      <div class="stat" style="display:none;"><b id="pos-5">–</b><span>C</span></div>
-    </div>
-    <div class="dro" id="dro-mpos" style="display:none;">
-      <div class="stat"><b id="mpos-0">–</b><span>MPos X</span></div>
-      <div class="stat"><b id="mpos-1">–</b><span>MPos Y</span></div>
-      <div class="stat"><b id="mpos-2">–</b><span>MPos Z</span></div>
-      <div class="stat" style="display:none;"><b id="mpos-3">–</b><span>MPos A</span></div>
-      <div class="stat" style="display:none;"><b id="mpos-4">–</b><span>MPos B</span></div>
-      <div class="stat" style="display:none;"><b id="mpos-5">–</b><span>MPos C</span></div>
-    </div>
-    <div class="dro" id="dro-wco" style="display:none;">
-      <div class="stat"><b id="wco-0">–</b><span>WCO X</span></div>
-      <div class="stat"><b id="wco-1">–</b><span>WCO Y</span></div>
-      <div class="stat"><b id="wco-2">–</b><span>WCO Z</span></div>
-      <div class="stat" style="display:none;"><b id="wco-3">–</b><span>WCO A</span></div>
-      <div class="stat" style="display:none;"><b id="wco-4">–</b><span>WCO B</span></div>
-      <div class="stat" style="display:none;"><b id="wco-5">–</b><span>WCO C</span></div>
-    </div>
-    <div class="stats" id="run-info" style="display:none;">
-      <div class="stat"><b id="run-feed">–</b><span>Feed (mm/min)</span></div>
-      <div class="stat"><b id="run-spindle">–</b><span>Spindle (RPM)</span></div>
-      <div class="stat"><b id="run-ov">–</b><span>Ov F·R·S (%)</span></div>
-    </div>
-    <div class="btn-row">
-      <button id="status-btn" disabled>? Refresh position</button>
-    </div>
+    <grbl-dro></grbl-dro>
 
     <h2 style="margin-top:20px;">Feed control</h2>
     <div class="btn-row">
@@ -170,78 +85,28 @@
   <section>
     <div class="panel">
       <h2>Jog</h2>
-      <div class="jog-row">
-        <div class="field">
-          <label for="jog-dist">Distance (mm)</label>
-          <select id="jog-dist">
-            <option value="0.1">0.1</option>
-            <option value="1" selected>1</option>
-            <option value="10">10</option>
-            <option value="50">50</option>
-          </select>
-        </div>
-        <div class="field">
-          <label for="jog-feed">Feed (mm/min)</label>
-          <input id="jog-feed" type="number" value="3000" step="100" min="10">
-        </div>
-        <button id="jog-stop">✕ Stop jog</button>
-      </div>
-      <div class="jogpad">
-        <button class="jog" data-x="-1" data-y="1">↖</button>
-        <button class="jog" data-y="1">↑</button>
-        <button class="jog" data-x="1" data-y="1">↗</button>
-        <button class="jog" data-x="-1">←</button>
-        <span class="spacer"></span>
-        <button class="jog" data-x="1">→</button>
-        <button class="jog" data-x="-1" data-y="-1">↙</button>
-        <button class="jog" data-y="-1">↓</button>
-        <button class="jog" data-x="1" data-y="-1">↘</button>
-      </div>
-      <div class="zpad">
-        <button class="jog" data-axis="Z" data-sign="1">Z ↑</button>
-        <button class="jog" data-axis="Z" data-sign="-1">Z ↓</button>
-      </div>
-      <p class="serial-note">Arrow keys jog X/Y (Page Up / Page Down for Z) when the page has focus. Diagonal buttons move both axes at the set distance. GRBL v1.1+ required for <code>$J</code> jogging.</p>
+      <grbl-jog-pad></grbl-jog-pad>
     </div>
 
     <div class="panel" style="margin-top:16px;">
       <h2>MDI buttons</h2>
-      <p class="serial-note">One-click G-code commands. Saved in this browser (localStorage).</p>
-      <div id="mdi-list" class="btn-row"></div>
-      <div class="field-row">
-        <div class="field"><label for="mdi-label">New button label</label><input id="mdi-label" placeholder="Pen down"></div>
-        <div class="field"><label for="mdi-cmd">Command</label><input id="mdi-cmd" placeholder="M3 S90"></div>
-      </div>
-      <div class="btn-row"><button id="mdi-add">＋ Add button</button></div>
+      <grbl-mdi></grbl-mdi>
     </div>
 
     <div class="panel" style="margin-top:16px;">
       <h2>Z-probe</h2>
-      <p class="serial-note">Touch-off with a conductive plate on the probe input (GRBL <code>G38.2</code>):
-        probe down until contact, set Z0 at the plate top, then lift.</p>
-      <div class="field-row">
-        <div class="field"><label for="probe-target">Probe travel (mm, negative)</label><input id="probe-target" type="number" value="-5" step="0.5"></div>
-        <div class="field"><label for="probe-plate">Plate thickness (mm)</label><input id="probe-plate" type="number" value="1" step="0.1"></div>
-      </div>
-      <div class="field-row">
-        <div class="field"><label for="probe-feed">Probe feed (mm/min)</label><input id="probe-feed" type="number" value="100" step="10" min="1"></div>
-        <div class="field"><label for="probe-lift">Lift after probe (mm)</label><input id="probe-lift" type="number" value="5" step="0.5"></div>
-      </div>
-      <div class="btn-row"><button id="probe-start" disabled>▼ Probe Z &amp; set zero</button></div>
-      <p id="probe-result" class="serial-note"></p>
+      <grbl-probe></grbl-probe>
     </div>
 
     <div class="panel" style="margin-top:16px;">
       <h2>Keyboard shortcuts</h2>
-      <p class="serial-note">Click a binding, then press the new key. Saved in this browser.</p>
-      <div id="keys-list"></div>
+      <grbl-shortcuts></grbl-shortcuts>
     </div>
 
     <div class="panel" style="margin-top:16px;">
       <h2>Console</h2>
       <p class="serial-note">Type any GRBL command and press Enter — e.g. <code>$$</code> for settings, <code>G0 X10 Y0</code> to move, <code>M3 S90</code> for a servo pen-down.</p>
-      <input id="console-input" placeholder="e.g. $$" disabled autocomplete="off" spellcheck="false">
-      <div class="btn-row"><button id="console-send" disabled class="primary">Send</button></div>
+      <grbl-console></grbl-console>
       <serial-log placeholder="Serial log — connect to see your plotter's replies here."></serial-log>
     </div>
   </section>
