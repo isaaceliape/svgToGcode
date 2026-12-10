@@ -44,11 +44,15 @@ The site lives at `https://<user>.github.io/svgToGcode/`.
 ## Controller page
 
 `controller.html` is a standalone GRBL controller: jog with the on-screen
-pad (or arrow keys / Page Up / Page Down), home, unlock, read the live
-position from `?` status reports, feed hold / resume, send raw commands
-from a console, and stream any `.gcode` file with pause/cancel and a
-progress bar. Same Web Serial support as the main page (Chrome/Edge over
-http://localhost or https://).
+pad (or remappable keyboard shortcuts), home, unlock, read the live
+DRO (WPos/MPos/WCO + feed/spindle/overrides) from `?` status reports,
+feed hold / resume, one-click MDI command buttons (saved per browser),
+a G38.2 Z-probe touch-off workflow, raw commands from a console, and
+stream any `.gcode` file with pause/cancel and a progress bar. Same Web
+Serial support as the main page (Chrome/Edge over http://localhost or
+https://). Feature parity notes vs CNCjs: see
+`docs/serial-bridge-plan.md` for the planned serial-bridge server that
+would unlock multi-client/Firefox support.
 
 ## How to use
 

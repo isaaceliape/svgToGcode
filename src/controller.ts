@@ -64,25 +64,96 @@ function updateButtons(): void {
   btn('cancel').disabled = !streaming;
   ($('console-input') as HTMLInputElement).disabled = !connected;
   document.querySelectorAll<HTMLButtonElement>('.jog').forEach((b) => { b.disabled = !connected || busy; });
+  document.querySelectorAll<HTMLButtonElement>('.mdi-btn').forEach((b) => { b.disabled = !connected || busy; });
+  btn('probe-start').disabled = !connected || busy;
 }
 
-// ----------------------------------------------------------------- position (WPos from <Idle|WPos:...> reports)
+// ----------------------------------------------------------------- status-report parsing
+// GRBL v1.1 status report fields:
+//   <State|MPos:x,y,z|WCO:...|FS:feed,spindle|Ov:f,r,s|Pn:...>
+// WPos and MPos are mutually exclusive (depends on $10); WCO lets us
+// derive the missing one (MPos = WPos + WCO).
 
-const WPOS_RE = /WPos:\s*(-?[\d.]+),\s*(-?[\d.]+),\s*(-?[\d.]+)/;
+const REPORT_RE = {
+  state: /^\s*<(\w+)/,
+  pos: /(WPos|MPos):\s*(-?[\d.]+(?:,-?[\d.]+)*)/,
+  wco: /WCO:\s*(-?[\d.]+(?:,-?[\d.]+)*)/,
+  fs: /FS:\s*([\d.]+),\s*([\d.]+)/,
+  ov: /Ov:\s*(\d+),\s*(\d+),\s*(\d+)/,
+  prb: /\[PRB:(-?[\d.]+(?:,-?[\d.]+)*)?:(\d+)\]/
+};
+
+interface ReportState {
+  wpos: number[] | null;
+  mpos: number[] | null;
+  wco: number[] | null;
+  feed: number | null;
+  spindle: number | null;
+  ov: [number, number, number] | null;
+}
+
+const report: ReportState = { wpos: null, mpos: null, wco: null, feed: null, spindle: null, ov: null };
+
+function fillRow(prefix: string, values: number[] | null): void {
+  for (let i = 0; i < 6; i++) {
+    const el = document.getElementById(prefix + i);
+    if (!el) continue;
+    const wrap = el.parentElement as HTMLElement;
+    if (i >= 3) wrap.style.display = values && values.length > i ? '' : 'none';
+    el.textContent = values && values.length > i ? values[i].toFixed(3) : '–';
+  }
+}
+
+function renderPositions(): void {
+  // Derive whichever position set is missing from the other + WCO.
+  let wpos = report.wpos;
+  let mpos = report.mpos;
+  if (!wpos && mpos && report.wco) {
+    wpos = mpos.map((v, i) => v - (report.wco![i] ?? 0));
+  }
+  if (!mpos && wpos && report.wco) {
+    mpos = wpos.map((v, i) => v + (report.wco![i] ?? 0));
+  }
+  fillRow('pos-', wpos);
+  fillRow('mpos-', mpos);
+  fillRow('wco-', report.wco);
+  $('dro-mpos').style.display = mpos ? '' : 'none';
+  $('dro-wco').style.display = report.wco ? '' : 'none';
+  const info = $('run-info');
+  info.style.display = report.feed !== null || report.ov ? '' : 'none';
+  if (report.feed !== null) $('run-feed').textContent = report.feed.toFixed(0);
+  if (report.spindle !== null) $('run-spindle').textContent = report.spindle.toFixed(0);
+  if (report.ov) {
+    $('run-ov').textContent = 'F ' + report.ov[0] + ' · R ' + report.ov[1] + ' · S ' + report.ov[2] + '%';
+  }
+}
 
 function handleReport(line: string): void {
-  const m = WPOS_RE.exec(line);
-  if (m) {
-    $('pos-x').textContent = m[1];
-    $('pos-y').textContent = m[2];
-    $('pos-z').textContent = m[3];
-    return;
-  }
-  const state = /^\s*<(\w+)/.exec(line);
+  const state = REPORT_RE.state.exec(line);
   if (state) {
     $('machine-state').textContent = state[1];
     dotForState(state[1]);
   }
+  const pos = REPORT_RE.pos.exec(line);
+  if (pos) {
+    const vals = pos[2].split(',').map(Number);
+    if (pos[1] === 'WPos') report.wpos = vals; else report.mpos = vals;
+  }
+  const wco = REPORT_RE.wco.exec(line);
+  if (wco) report.wco = wco[1].split(',').map(Number);
+  const fs = REPORT_RE.fs.exec(line);
+  if (fs) { report.feed = parseFloat(fs[1]); report.spindle = parseFloat(fs[2]); }
+  const ov = REPORT_RE.ov.exec(line);
+  if (ov) report.ov = [parseInt(ov[1], 10), parseInt(ov[2], 10), parseInt(ov[3], 10)];
+  const prb = REPORT_RE.prb.exec(line);
+  if (prb) {
+    const success = prb[2] !== '0';
+    const z = prb[1].split(',')[2] ?? prb[1];
+    $('probe-result').textContent = success
+      ? `Probe contact at Z ${z} mm (direction ${prb[2]}).`
+      : 'Probe failed — no contact before the target distance.';
+  }
+  if (state || pos || wco || fs || ov || prb) renderPositions();
 }
 
 function dotForState(state: string): void {
@@ -209,13 +280,15 @@ document.querySelectorAll<HTMLButtonElement>('.jog[data-x], .jog[data-axis]').fo
     }
   });
 });
-$('jog-stop').addEventListener('click', async () => {
-  // 0x85 is GRBL v1.1 jog cancel
+$('jog-stop').addEventListener('click', () => { stopJog(); });
+
+// 0x85 is GRBL v1.1 jog cancel
+async function stopJog(): Promise<void> {
   try {
     await writeRaw(new Uint8Array([0x85]));
     logLine('> [jog cancel 0x85]');
   } catch (e) { logLine('Write failed: ' + (e as Error).message); }
-});
+}
 
 // ----------------------------------------------------------------- G-code file streaming
 
@@ -288,18 +361,206 @@ function onProgress(sent: number, total: number): void {
   }
 }
 
-// ----------------------------------------------------------------- keyboard jogging (arrow keys)
+// ----------------------------------------------------------------- keyboard shortcuts (remappable)
+
+type ActionId = 'jogX-' | 'jogX+' | 'jogY-' | 'jogY+' | 'jogZ-' | 'jogZ+'
+  | 'jogStop' | 'hold' | 'resume' | 'home' | 'unlock' | 'refresh';
+
+interface ShortcutDef { id: ActionId; label: string; key: string; }
+
+const SHORTCUT_DEFS: ShortcutDef[] = [
+  { id: 'jogX-', label: 'Jog X −', key: 'ArrowLeft' },
+  { id: 'jogX+', label: 'Jog X +', key: 'ArrowRight' },
+  { id: 'jogY-', label: 'Jog Y −', key: 'ArrowDown' },
+  { id: 'jogY+', label: 'Jog Y +', key: 'ArrowUp' },
+  { id: 'jogZ-', label: 'Jog Z −', key: 'PageDown' },
+  { id: 'jogZ+', label: 'Jog Z +', key: 'PageUp' },
+  { id: 'jogStop', label: 'Stop jog', key: 'Escape' },
+  { id: 'hold', label: 'Feed hold', key: 'h' },
+  { id: 'resume', label: 'Resume', key: 'r' },
+  { id: 'home', label: 'Home ($H)', key: '' },
+  { id: 'unlock', label: 'Unlock ($X)', key: '' },
+  { id: 'refresh', label: 'Refresh position', key: '' }
+];
+
+const KEY_STORE = 'controller.keys.v1';
+const keyBindings: Record<string, string> = {
+  ...Object.fromEntries(SHORTCUT_DEFS.map((d) => [d.id, d.key])),
+  ...JSON.parse(localStorage.getItem(KEY_STORE) || '{}')
+};
+
+let captureAction: ActionId | null = null;
+
+function keyLabel(key: string): string {
+  const pretty: Record<string, string> = {
+    ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→',
+    PageUp: 'PgUp', PageDown: 'PgDn', Escape: 'Esc', ' ': 'Space'
+  };
+  return pretty[key] || key;
+}
+
+function renderKeys(): void {
+  const list = $('keys-list');
+  list.innerHTML = '';
+  SHORTCUT_DEFS.forEach((def) => {
+    const row = document.createElement('div');
+    row.className = 'key-row';
+    const label = document.createElement('span');
+    label.textContent = def.label;
+    const btn = document.createElement('button');
+    const capturing = captureAction === def.id;
+    btn.textContent = capturing ? 'press a key…' : (keyBindings[def.id] ? keyLabel(keyBindings[def.id]) : 'click to set');
+    if (capturing) btn.className = 'capturing';
+    btn.addEventListener('click', () => {
+      captureAction = capturing ? null : def.id;
+      renderKeys();
+    });
+    row.appendChild(label);
+    row.appendChild(btn);
+    list.appendChild(row);
+  });
+}
+
+function runAction(action: ActionId): void {
+  switch (action) {
+    case 'jogX-': jog('X', -1); break;
+    case 'jogX+': jog('X', 1); break;
+    case 'jogY-': jog('Y', -1); break;
+    case 'jogY+': jog('Y', 1); break;
+    case 'jogZ-': jog('Z', -1); break;
+    case 'jogZ+': jog('Z', 1); break;
+    case 'jogStop': stopJog(); break;
+    case 'hold': ($('hold') as HTMLButtonElement).click(); break;
+    case 'resume': ($('resume') as HTMLButtonElement).click(); break;
+    case 'home': sendRaw('$H'); break;
+    case 'unlock': sendRaw('$X'); break;
+    case 'refresh': sendRaw('?'); break;
+  }
+}
 
 document.addEventListener('keydown', (e) => {
+  // Shortcut capture works even while an input has focus.
+  if (captureAction) {
+    e.preventDefault();
+    if (!['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) {
+      // If another action already uses this key, take it over.
+      for (const id of Object.keys(keyBindings)) {
+        if (keyBindings[id] === e.key && id !== captureAction) delete keyBindings[id];
+      }
+      keyBindings[captureAction] = e.key;
+      localStorage.setItem(KEY_STORE, JSON.stringify(keyBindings));
+      captureAction = null;
+      renderKeys();
+    }
+    return;
+  }
   if (!conn.connected || busy) return;
   const tag = (document.activeElement && document.activeElement.tagName) || '';
   if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
-  const map: Record<string, [axis: 'X' | 'Y' | 'Z', sign: number]> = {
-    ArrowUp: ['Y', 1], ArrowDown: ['Y', -1], ArrowRight: ['X', 1], ArrowLeft: ['X', -1],
-    PageUp: ['Z', 1], PageDown: ['Z', -1]
-  };
-  const j = map[e.key];
-  if (j) { e.preventDefault(); jog(j[0], j[1]); }
+  const action = Object.keys(keyBindings).find((id) => keyBindings[id] === e.key);
+  if (action) { e.preventDefault(); runAction(action as ActionId); }
+});
+
+// ----------------------------------------------------------------- MDI buttons (saved one-click commands)
+
+const MDI_STORE = 'controller.mdi.v1';
+interface MdiButton { label: string; cmd: string; }
+
+function loadMdi(): MdiButton[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(MDI_STORE) || '');
+    if (Array.isArray(raw)) {
+      return raw.filter((b: MdiButton) => b && typeof b.label === 'string' && typeof b.cmd === 'string');
+    }
+  } catch { /* first visit — fall through to defaults */ }
+  return [
+    { label: '⌂ Go to origin', cmd: 'G0 X0 Y0' },
+    { label: 'Pen up (M5)', cmd: 'M5' },
+    { label: 'Pen down (M3 S90)', cmd: 'M3 S90' },
+    { label: 'Settings ($$)', cmd: '$$' }
+  ];
+}
+
+const mdi: MdiButton[] = loadMdi();
+
+function saveMdi(): void {
+  localStorage.setItem(MDI_STORE, JSON.stringify(mdi));
+}
+
+function renderMdi(): void {
+  const list = $('mdi-list');
+  list.innerHTML = '';
+  if (!mdi.length) {
+    const empty = document.createElement('span');
+    empty.style.cssText = 'color:var(--muted); font-size:0.85rem;';
+    empty.textContent = 'No buttons yet — add one below.';
+    list.appendChild(empty);
+  }
+  mdi.forEach((b, i) => {
+    const btn = document.createElement('button');
+    btn.className = 'mdi-btn';
+    btn.textContent = b.label;
+    btn.title = b.cmd;
+    btn.disabled = !conn.connected || busy;
+    btn.addEventListener('click', () => { sendRaw(b.cmd); });
+    const del = document.createElement('button');
+    del.textContent = '✕';
+    del.className = 'mdi-del';
+    del.title = 'Remove button';
+    del.addEventListener('click', () => {
+      mdi.splice(i, 1);
+      saveMdi();
+      renderMdi();
+      updateButtons();
+    });
+    list.appendChild(btn);
+    list.appendChild(del);
+  });
+}
+
+$('mdi-add').addEventListener('click', () => {
+  const label = ($('mdi-label') as HTMLInputElement).value.trim();
+  const cmd = ($('mdi-cmd') as HTMLInputElement).value.trim();
+  if (!label || !cmd) return;
+  mdi.push({ label, cmd });
+  saveMdi();
+  renderMdi();
+  updateButtons();
+  ($('mdi-label') as HTMLInputElement).value = '';
+  ($('mdi-cmd') as HTMLInputElement).value = '';
+});
+
+// ----------------------------------------------------------------- Z-probe (G38.2 touch-off)
+
+function numField(id: string, def: number): number {
+  const n = parseFloat(($(id) as HTMLInputElement).value);
+  return isNaN(n) ? def : n;
+}
+
+$('probe-start').addEventListener('click', async () => {
+  const travel = numField('probe-target', -5);   // negative: downward travel
+  const plate = numField('probe-plate', 1);
+  const feed = Math.max(1, numField('probe-feed', 100));
+  const lift = numField('probe-lift', 5);
+  busy = true;
+  updateButtons();
+  logLine(`Probing… G38.2 Z${travel} F${feed}`);
+  try {
+    await conn.sendCommand(`G38.2 Z${travel} F${feed}`);
+    // [PRB:...] already parsed by handleReport; on success, zero at the plate top.
+    logLine(`Probe contact. Setting Z0 to plate top (${plate} mm).`);
+    await conn.sendCommand(`G10 L20 P0 Z${plate}`);
+    if (lift > 0) {
+      await conn.sendCommand(`G0 Z${lift}`);
+      logLine(`Pen lifted to Z ${lift} mm.`);
+    }
+    logLine('Done — Z zeroed at the plate top.');
+  } catch (e) {
+    logLine('Probe failed: ' + (e as Error).message
+      + ' — "no contact" usually means the plate is farther than the travel you set.');
+  }
+  busy = false;
+  updateButtons();
 });
 
 // Status reports from the plotter arrive as log lines; parse them here.
@@ -310,3 +571,5 @@ onLog = function (text: string) {
 };
 
 updateButtons();
+renderMdi();
+renderKeys();
